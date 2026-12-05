@@ -79,3 +79,28 @@ def test_grok_structured_request_and_usage_logging(tmp_path):
         assert usage.model == settings.xai_judge_model
         assert (usage.input_tokens, usage.output_tokens, usage.cache_read, usage.cache_write) == (25, 13, 5, 0)
         assert usage.cost_usd is None
+
+
+def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
+    import app.llm.client as llm_module
+
+    monkeypatch.setattr(llm_module.time, "sleep", lambda seconds: None)
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        assert request.headers["x-goog-api-key"] == "g-test"
+        assert request.url.path.endswith("models/gemini-3.5-flash-lite:generateContent")
+        if len(calls) == 1:
+            return httpx.Response(429, json={"error": {"details": [
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "1s"}]}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"answer":"ok"}'}]}}]})
+
+    settings = Settings(llm_provider="gemini", gemini_api_key="g-test", gemini_requests_per_minute=0,
+                        llm_cache_dir=str(tmp_path / "cache"))
+    with httpx.Client(base_url="https://example.test/v1beta/", transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: None, settings=settings, http_client=http)
+        kwargs = dict(workspace_id="w", task="t", system="s", prompt="p", schema={"type": "object"})
+        assert client.structured(**kwargs) == {"answer": "ok"}
+        assert client.structured(**kwargs) == {"answer": "ok"}
+    assert len(calls) == 2  # one 429 retry, then the second call is served from the disk cache

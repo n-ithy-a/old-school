@@ -103,8 +103,8 @@ def run(session, workspace, groups, dataset, split, label, questions, client, em
     report = {
         "dataset": label, "provider": provider_label, "scored": scored, "skipped_scenarios": skipped,
         "reviewed_questions": len(questions), "analogy_threshold": threshold,
-        "models": {"answer": client.settings.xai_extraction_model, "judge": client.settings.xai_judge_model,
-                   "analogy": client.settings.xai_analogy_model},
+        "models": {"answer": client.settings.extraction_model, "judge": client.settings.judge_model,
+                   "analogy": client.settings.analogy_model},
         "echo": echo.report(), "baseline": baseline.report(),
     }
     row = EvalRun(workspace_id=workspace, split=split, report=report)

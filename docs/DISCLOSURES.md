@@ -15,3 +15,9 @@ The backend calls the xAI Responses API for structured extraction and record mat
 ## Phase 7 additions
 
 PyMongo reads approved MongoDB collections and change streams. PyYAML parses field mappings. The default mapping proposal uses locally sampled field names and types. The optional Grok proposal sends the schema summary to xAI without MongoDB document values.
+
+## Final: Google Gemini provider
+
+The backend can call the Google Gemini API (`generateContent` with a JSON response schema) instead of xAI. `LLM_PROVIDER` selects `gemini` or `xai`; when unset, xAI is used if `XAI_API_KEY` is present, otherwise Gemini. The default Gemini model for extraction, drafting, judging and analogies is `gemini-3.5-flash-lite`. Model calls send source excerpts to the selected provider. Gemini free-tier requests are paced per model and 429 responses are retried after the delay the API requests.
+
+Every model response is cached on disk (`backend/.cache/llm`, keyed by a SHA-256 of provider, model, system prompt, prompt and schema), so re-runs and the live demo make no API calls. The cache holds model outputs derived from workspace evidence and is excluded from git. API keys are read only from the environment and never logged.

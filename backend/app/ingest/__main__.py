@@ -34,13 +34,13 @@ def main() -> None:
     check = commands.add_parser("monitor", help="Check newer evidence for changes to existing premises")
     check.add_argument("--workspace", required=True)
     check.add_argument("--artifact", help="Limit scanning to one imported artifact ID or native ID")
-    check.add_argument("--max-batches", type=int, default=50, help="Maximum evidence batches sent to Grok")
+    check.add_argument("--max-batches", type=int, default=50, help="Maximum evidence batches sent to the model")
     args = parser.parse_args()
 
     if args.command == "monitor" or (args.command == "folder" and args.monitor):
         client = LLMClient(SessionLocal)
-        if not client.settings.xai_api_key:
-            parser.error("XAI_API_KEY is required for premise checks")
+        if not client.settings.llm_api_key:
+            parser.error("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for premise checks")
         if args.command == "monitor":
             if args.max_batches < 1:
                 parser.error("--max-batches must be positive")
@@ -50,8 +50,8 @@ def main() -> None:
 
     if args.command in {"extract", "repair"}:
         client = LLMClient(SessionLocal)
-        if not client.settings.xai_api_key:
-            parser.error("XAI_API_KEY is required for extraction")
+        if not client.settings.llm_api_key:
+            parser.error("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for extraction")
         result = run_workspace(SessionLocal, args.workspace, client, None if args.no_embeddings else FastEmbedder())
         if args.command == "repair":
             result["monitor"] = monitor(SessionLocal, args.workspace, client)

@@ -36,7 +36,13 @@ services:
       context: .
       dockerfile: infra/Dockerfile.backend
     environment:
-      DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/echo
+      DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/${ECHO_DB_NAME:-echo_final}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_ANALOGY_MODEL: ${GEMINI_ANALOGY_MODEL:-gemini-3.5-flash-lite}
+      LLM_CACHE_DIR: /cache/llm
       XAI_API_KEY: ${XAI_API_KEY:-}
       XAI_BASE_URL: ${XAI_BASE_URL:-https://api.x.ai/v1}
       XAI_EXTRACTION_MODEL: ${XAI_EXTRACTION_MODEL:-grok-4.3}
@@ -47,6 +53,8 @@ services:
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
+    volumes:
+      - ./backend/.cache:/cache
     ports:
       - "8000:8000"
     depends_on:

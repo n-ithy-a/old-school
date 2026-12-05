@@ -1,7 +1,16 @@
-"""xAI Grok structured output and workspace usage logging."""
+"""Structured model output (Google Gemini or xAI Grok), disk caching and workspace usage logging.
 
+Every successful response is cached on disk keyed by sha256(provider + model + system + prompt + schema), so re-runs
+and live demos make no API calls. Gemini calls are paced per model and 429s wait for the delay the API asks for.
+"""
+
+import hashlib
 import json
+import os
+import re
+import threading
 import time
+from pathlib import Path
 from collections.abc import Callable
 from typing import Any
 
@@ -16,7 +25,43 @@ class LLMProviderError(Exception):
     def __init__(self, status_code: int, *, invalid_api_key: bool = False):
         self.status_code = status_code
         self.invalid_api_key = invalid_api_key
-        super().__init__(f"xAI request failed with HTTP {status_code}")
+        super().__init__(f"Model provider request failed with HTTP {status_code}")
+
+
+def retry_delay(response: httpx.Response) -> float | None:
+    """Seconds a Gemini 429 asks us to wait (RetryInfo), if stated."""
+    try:
+        details = response.json().get("error", {}).get("details", []) or []
+    except (ValueError, AttributeError):
+        return None
+    for item in details:
+        if isinstance(item, dict) and str(item.get("@type", "")).endswith("RetryInfo"):
+            match = re.fullmatch(r"([\d.]+)s", str(item.get("retryDelay", "")))
+            if match:
+                return float(match.group(1))
+    return None
+
+
+class RateLimiter:
+    """Spaces calls to one model at least 60 / requests_per_minute seconds apart."""
+
+    def __init__(self, requests_per_minute: float) -> None:
+        self.interval = 60 / requests_per_minute if requests_per_minute and requests_per_minute > 0 else 0
+        self.next_slot: dict[str, float] = {}
+        self.lock = threading.Lock()
+
+    def wait(self, model: str) -> None:
+        if not self.interval:
+            return
+        with self.lock:
+            now = time.monotonic()
+            slot = max(now, self.next_slot.get(model, now))
+            self.next_slot[model] = slot + self.interval
+        if slot > now:
+            time.sleep(slot - now)
+
+
+_LIMITERS: dict[float, RateLimiter] = {}
 
 
 class LLMClient:
@@ -30,10 +75,22 @@ class LLMClient:
         self.settings = settings or get_settings()
         self.session_factory = session_factory
         self.retries = retries
+        self.provider = getattr(self.settings, "provider", "xai")
+        base_url = self.settings.gemini_base_url if self.provider == "gemini" else self.settings.xai_base_url
         self.http = http_client or httpx.Client(
-            base_url=self.settings.xai_base_url.rstrip("/") + "/",
+            base_url=base_url.rstrip("/") + "/",
             timeout=httpx.Timeout(180.0, connect=20.0),
         )
+        rpm = float(getattr(self.settings, "gemini_requests_per_minute", 0) or 0) if self.provider == "gemini" else 0
+        self.limiter = _LIMITERS.setdefault(rpm, RateLimiter(rpm))
+
+    def _cache_path(self, model: str, system: str, prompt: str, schema: dict[str, Any]) -> Path | None:
+        directory = getattr(self.settings, "llm_cache_dir", "off")
+        if not directory or directory == "off":
+            return None
+        key = hashlib.sha256("\0".join([self.provider, model, system, prompt,
+                                         json.dumps(schema, sort_keys=True)]).encode("utf-8")).hexdigest()
+        return Path(directory) / f"{key}.json"
 
     def structured(
         self,
@@ -46,13 +103,100 @@ class LLMClient:
         model: str | None = None,
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
-        if not self.settings.xai_api_key:
-            raise RuntimeError("XAI_API_KEY is required for model calls")
-        selected_model = model or self.settings.xai_extraction_model
+        api_key = self.settings.gemini_api_key if self.provider == "gemini" else self.settings.xai_api_key
+        selected_model = model or (self.settings.gemini_extraction_model if self.provider == "gemini"
+                                   else self.settings.xai_extraction_model)
+        system_text = f"Workspace scope: {workspace_id}\n{system}"
+        cache_path = self._cache_path(selected_model, system_text, prompt, schema)
+        if cache_path is not None and cache_path.is_file():
+            try:
+                return json.loads(cache_path.read_text(encoding="utf-8"))
+            except ValueError:
+                pass
+        if not api_key:
+            raise RuntimeError("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for model calls")
+        if self.provider == "gemini":
+            text, usage = self._gemini(api_key, selected_model, system_text, prompt, schema, max_tokens)
+        else:
+            text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
+        result = json.loads(text)
+        if not isinstance(result, dict):
+            raise ValueError("The model returned JSON that was not an object")
+        if usage is not None:
+            input_tokens, output_tokens, cache_read = usage
+            with self.session_factory() as session:
+                session.add(LLMUsage(
+                    workspace_id=workspace_id,
+                    task=task,
+                    model=selected_model,
+                    input_tokens=max(0, input_tokens - cache_read),
+                    output_tokens=output_tokens,
+                    cache_read=cache_read,
+                    cache_write=0,
+                    cost_usd=None,
+                ))
+                session.commit()
+        if cache_path is not None:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            temp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+            temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+            os.replace(temp, cache_path)
+        return result
+
+    def _gemini(self, api_key, model, system, prompt, schema, max_tokens):
         payload = {
-            "model": selected_model,
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema,
+                                 "maxOutputTokens": max(max_tokens, 1024) * 2, "temperature": 0},
+        }
+        max_wait = float(getattr(self.settings, "gemini_max_retry_wait", 90))
+        failures = limited = 0
+        while True:
+            self.limiter.wait(model)
+            try:
+                response = self.http.post(f"models/{model}:generateContent", json=payload,
+                                          headers={"x-goog-api-key": api_key, "Content-Type": "application/json"})
+            except httpx.TransportError:
+                if failures >= self.retries:
+                    raise
+                failures += 1
+                time.sleep(min(2 ** failures, 8))
+                continue
+            if response.is_success:
+                break
+            if response.status_code == 429:
+                delay = retry_delay(response)
+                delay = min(2 ** limited * 5, 60) if delay is None else delay
+                if delay > max_wait or limited >= 6:
+                    raise LLMProviderError(429)
+                limited += 1
+                time.sleep(delay + 1)
+                continue
+            if response.status_code in {408, 500, 502, 503, 504} and failures < self.retries:
+                failures += 1
+                time.sleep(min(2 ** failures, 8))
+                continue
+            invalid = response.status_code in {400, 401, 403} and "api key" in response.text.lower()
+            raise LLMProviderError(response.status_code, invalid_api_key=invalid)
+        data = response.json()
+        parts = [part.get("text", "") for candidate in data.get("candidates", [])[:1]
+                 for part in (candidate.get("content") or {}).get("parts", []) if not part.get("thought")]
+        text = "".join(parts).strip()
+        if not text:
+            raise ValueError(f"{model} returned no structured output")
+        usage = data.get("usageMetadata")
+        if not isinstance(usage, dict):
+            return text, None
+        return text, (usage.get("promptTokenCount", 0) or 0,
+                      (usage.get("candidatesTokenCount", 0) or 0) + (usage.get("thoughtsTokenCount", 0) or 0),
+                      usage.get("cachedContentTokenCount", 0) or 0)
+
+    def _xai(self, api_key, model, system, prompt, schema, task, max_tokens):
+        payload = {
+            "model": model,
             "input": [
-                {"role": "system", "content": f"Workspace scope: {workspace_id}\n{system}"},
+                {"role": "system", "content": system},
                 {"role": "user", "content": prompt},
             ],
             "text": {"format": {"type": "json_schema", "name": task, "schema": schema}},
@@ -62,7 +206,7 @@ class LLMClient:
         for attempt in range(self.retries + 1):
             try:
                 response = self.http.post("responses", json=payload, headers={
-                    "Authorization": f"Bearer {self.settings.xai_api_key}",
+                    "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                 })
             except httpx.TransportError:
@@ -93,26 +237,10 @@ class LLMClient:
                    for part in item.get("content", []) if part.get("type") == "output_text"]
         if len(content) != 1 or not isinstance(content[0], str):
             raise ValueError("xAI returned no structured JSON text")
-        result = json.loads(content[0])
-        if not isinstance(result, dict):
-            raise ValueError("xAI returned JSON that was not an object")
-
         usage = data.get("usage")
-        if isinstance(usage, dict):
-            input_tokens = usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0
-            output_tokens = usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0
-            input_details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
-            cache_read = input_details.get("cached_tokens", 0) or 0
-            with self.session_factory() as session:
-                session.add(LLMUsage(
-                    workspace_id=workspace_id,
-                    task=task,
-                    model=selected_model,
-                    input_tokens=max(0, input_tokens - cache_read),
-                    output_tokens=output_tokens,
-                    cache_read=cache_read,
-                    cache_write=0,
-                    cost_usd=None,
-                ))
-                session.commit()
-        return result
+        if not isinstance(usage, dict):
+            return content[0], None
+        input_tokens = usage.get("input_tokens", usage.get("prompt_tokens", 0)) or 0
+        output_tokens = usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0
+        details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
+        return content[0], (input_tokens, output_tokens, details.get("cached_tokens", 0) or 0)

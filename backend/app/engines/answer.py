@@ -65,7 +65,7 @@ def answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient
         return schema.model_validate(client.structured(
             workspace_id=retrieval.workspace_id, task=task, system=system,
             prompt=json.dumps(payload, ensure_ascii=False), schema=schema.model_json_schema(),
-            model=client.settings.xai_judge_model if judge else None, max_tokens=limit,
+            model=client.settings.judge_model if judge else None, max_tokens=limit,
         ))
 
     previous = [turn.content for turn in request.history if turn.role == "user"][-6:]

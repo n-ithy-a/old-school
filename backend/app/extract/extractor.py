@@ -70,7 +70,7 @@ class Extractor:
         artifact = self.session.get(Artifact, (self.workspace_id, artifact_id))
         if artifact is None:
             raise ValueError("Artifact belongs to another workspace or does not exist")
-        model = self.client.settings.xai_extraction_model
+        model = self.client.settings.extraction_model
         key = _digest(artifact.content_hash, model, EXTRACT, json.dumps(EXTRACT_SCHEMA, sort_keys=True))
         existing = self.session.scalar(select(ExtractionRun).where(
             ExtractionRun.workspace_id == self.workspace_id, ExtractionRun.artifact_id == artifact_id,
@@ -198,7 +198,7 @@ class Extractor:
         if closest:
             judged = LinkDecision.model_validate(self.client.structured(
                 workspace_id=self.workspace_id, task="link_records", system=LINK, schema=LINK_SCHEMA,
-                model=self.client.settings.xai_judge_model,
+                model=self.client.settings.judge_model,
                 prompt=json.dumps({"kind": kind, "new": {"title": record.title, "body": body},
                                    "candidates": [{"id": row.id, "title": row.title, "body": row.body}
                                                   for row in closest.values()]}, ensure_ascii=False),

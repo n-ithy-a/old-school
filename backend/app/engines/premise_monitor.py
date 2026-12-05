@@ -140,14 +140,14 @@ class PremiseMonitor:
                 if not self._valid(result, node, evidence):
                     count["discarded_checks"] += 1
                     continue
-                model = self.client.settings.xai_judge_model
+                model = self.client.settings.judge_model
                 if result.verdict in ADVERSE and result.confidence < max(0.8, self.threshold):
                     second = self._judge(evidence, [node], second=True)
                     if len(second) != 1 or second[0].node_id != node.id or not self._valid(second[0], node, evidence):
                         count["discarded_checks"] += 1
                         continue
                     result = second[0]
-                    model = self.client.settings.xai_extraction_model
+                    model = self.client.settings.extraction_model
                 row = PremiseCheck(
                     id=stable_id(self.workspace_id, "premise-check", node.id, span.id),
                     workspace_id=self.workspace_id, node_id=node.id, span_id=span.id, verdict=result.verdict,
@@ -202,7 +202,7 @@ class PremiseMonitor:
                 "source_quotes": [source.quote[:1200] for source in self.sources[node.id][:4]],
             } for node in candidates]}, ensure_ascii=False),
             schema=Findings.model_json_schema(), max_tokens=6144,
-            model=self.client.settings.xai_extraction_model if second else self.client.settings.xai_judge_model,
+            model=self.client.settings.extraction_model if second else self.client.settings.judge_model,
         )
         return Findings.model_validate(response).findings
 

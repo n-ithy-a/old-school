@@ -46,7 +46,7 @@ class Reranker:
 
 
 class Model:
-    settings = SimpleNamespace(xai_judge_model="judge", xai_analogy_model="explain", xai_api_key="test")
+    settings = SimpleNamespace(judge_model="judge", analogy_model="explain", llm_api_key="test")
 
     def __init__(self, *, confidence=0.96, bad_quote=False, supported=True):
         self.confidence, self.bad_quote, self.supported = confidence, bad_quote, supported

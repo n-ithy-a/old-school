@@ -35,14 +35,14 @@ def ask(request: AskRequest, who: Annotated[Viewer, Depends(viewer)], session: A
     try:
         return answer(request, retrieval, model, embedder)
     except RuntimeError as error:
-        if not model.settings.xai_api_key:
-            raise HTTPException(503, "Configure XAI_API_KEY to ask questions about evidence") from error
+        if not model.settings.llm_api_key:
+            raise HTTPException(503, "Configure GEMINI_API_KEY (or XAI_API_KEY) to ask questions about evidence") from error
         raise
     except LLMProviderError as error:
         if error.status_code == 429:
-            raise HTTPException(429, "Grok request quota is exhausted. Try again after it resets or use a key with available quota") from error
+            raise HTTPException(429, "Model request quota is exhausted. Try again after it resets or use a key with available quota") from error
         if error.status_code in {401, 403} or error.invalid_api_key:
-            raise HTTPException(503, "xAI rejected XAI_API_KEY. Check the key and its access") from error
+            raise HTTPException(503, "The model provider rejected the API key. Check the key and its access") from error
         raise HTTPException(502, "Echo could not generate and verify an answer") from error
     except (TransportError, ValueError) as error:
         raise HTTPException(502, "Echo could not generate and verify an answer") from error

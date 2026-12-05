@@ -104,7 +104,7 @@ def test_ask_retries_a_paraphrased_question_with_search_terms(sessions):
     question = "Can it handle that workload?"
 
     class Model:
-        settings = SimpleNamespace(xai_judge_model="judge")
+        settings = SimpleNamespace(judge_model="judge")
 
         def structured(self, *, task, prompt, **kwargs):
             asks.append(task)
@@ -148,7 +148,7 @@ def test_dated_ask_explains_why_undated_sources_are_unavailable(sessions):
 
 def test_ask_reports_xai_quota_as_429(sessions, monkeypatch):
     class QuotaModel:
-        settings = SimpleNamespace(xai_api_key="test")
+        settings = SimpleNamespace(api_key="test")
 
         def structured(self, **kwargs):
             raise LLMProviderError(429)
@@ -175,7 +175,7 @@ def test_ask_filters_claims_and_scopes_sources_through_http(sessions, monkeypatc
     calls = []
 
     class Model:
-        settings = SimpleNamespace(xai_judge_model="judge", xai_api_key="test")
+        settings = SimpleNamespace(judge_model="judge", llm_api_key="test")
 
         def structured(self, *, task, prompt, workspace_id, **kwargs):
             assert workspace_id == "a"
