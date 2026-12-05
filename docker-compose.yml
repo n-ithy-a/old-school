@@ -26,7 +26,14 @@ services:
       dockerfile: infra/Dockerfile.backend
     environment:
       DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/echo
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-}
+      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
+      ECHO_REVIEW_ORIGIN: ${ECHO_REVIEW_ORIGIN:-http://localhost:3000}
+    volumes:
+      - echo_models:/root/.cache
     ports:
       - "8000:8000"
     depends_on:
@@ -45,4 +52,5 @@ services:
 volumes:
   echo_postgres:
   echo_mongo:
+  echo_models:
 
