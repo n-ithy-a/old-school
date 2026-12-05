@@ -2,7 +2,6 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from google.genai.errors import APIError
 from httpx import TransportError
 from pydantic import AwareDatetime
 from sqlalchemy.orm import Session
@@ -11,7 +10,7 @@ from app.api.extraction import Viewer, viewer
 from app.db.session import SessionLocal, get_db
 from app.engines.answer import AskRequest, answer
 from app.ingest.embeddings import FastEmbedder
-from app.llm.client import LLMClient
+from app.llm.client import LLMClient, LLMProviderError
 from app.retrieval.hybrid import WorkspaceRetrieval
 
 router = APIRouter(tags=["ask"])
@@ -36,10 +35,16 @@ def ask(request: AskRequest, who: Annotated[Viewer, Depends(viewer)], session: A
     try:
         return answer(request, retrieval, model, embedder)
     except RuntimeError as error:
-        if not model.settings.gemini_api_key:
-            raise HTTPException(503, "Configure GEMINI_API_KEY to ask questions about evidence") from error
+        if not model.settings.xai_api_key:
+            raise HTTPException(503, "Configure XAI_API_KEY to ask questions about evidence") from error
         raise
-    except (APIError, TransportError, ValueError) as error:
+    except LLMProviderError as error:
+        if error.status_code == 429:
+            raise HTTPException(429, "Grok request quota is exhausted. Try again after it resets or use a key with available quota") from error
+        if error.status_code in {401, 403} or error.invalid_api_key:
+            raise HTTPException(503, "xAI rejected XAI_API_KEY. Check the key and its access") from error
+        raise HTTPException(502, "Echo could not generate and verify an answer") from error
+    except (TransportError, ValueError) as error:
         raise HTTPException(502, "Echo could not generate and verify an answer") from error
 
 

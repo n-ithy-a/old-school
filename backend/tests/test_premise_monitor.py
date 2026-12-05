@@ -64,7 +64,7 @@ def node(session, key, kind, quote, body, *, version=1, entity=None):
 
 
 class StubJudge:
-    settings = SimpleNamespace(gemini_judge_model="fast-judge", gemini_extraction_model="second-judge")
+    settings = SimpleNamespace(xai_judge_model="fast-judge", xai_extraction_model="second-judge")
 
     def __init__(self):
         self.calls = []

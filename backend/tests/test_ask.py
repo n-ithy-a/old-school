@@ -17,6 +17,7 @@ from app.db.models import Base, Workspace
 from app.db.session import get_db
 from app.engines.answer import AskRequest, answer
 from app.ingest.service import WorkspaceEvidence
+from app.llm.client import LLMProviderError
 from app.main import app
 from app.retrieval.hybrid import WorkspaceRetrieval
 
@@ -103,7 +104,7 @@ def test_ask_retries_a_paraphrased_question_with_search_terms(sessions):
     question = "Can it handle that workload?"
 
     class Model:
-        settings = SimpleNamespace(gemini_judge_model="judge")
+        settings = SimpleNamespace(xai_judge_model="judge")
 
         def structured(self, *, task, prompt, **kwargs):
             asks.append(task)
@@ -129,11 +130,52 @@ def test_ask_retries_a_paraphrased_question_with_search_terms(sessions):
     assert response["claims"][0]["citations"][0]["quote"] == RELATED
 
 
+def test_dated_ask_explains_why_undated_sources_are_unavailable(sessions):
+    class NoModelCalls:
+        def structured(self, **kwargs):
+            raise AssertionError("No evidence should be sent to the model")
+
+    as_of = datetime(2025, 12, 31, tzinfo=timezone.utc)
+    with sessions() as session:
+        current = WorkspaceRetrieval(session, "a", set())
+        assert any(item.date is None for item in current.retrieve("Cedar", None))
+        historical = WorkspaceRetrieval(session, "a", set(), as_of)
+        result = answer(AskRequest(question="What happened to Cedar?", as_of=as_of),
+                        historical, NoModelCalls(), None)
+    assert result["abstained"] is True
+    assert "Undated sources are excluded" in result["message"]
+
+
+def test_ask_reports_xai_quota_as_429(sessions, monkeypatch):
+    class QuotaModel:
+        settings = SimpleNamespace(xai_api_key="test")
+
+        def structured(self, **kwargs):
+            raise LLMProviderError(429)
+
+    def db():
+        with sessions() as session:
+            yield session
+
+    monkeypatch.setattr(extraction, "get_settings", lambda: SimpleNamespace(echo_review_tokens={
+        "token-a": {"workspace_id": "a"},
+    }))
+    app.dependency_overrides.update({get_db: db, ask_client: QuotaModel, ask_embedder: lambda: None})
+    try:
+        with TestClient(app) as api:
+            response = api.post("/ask", headers={"Authorization": "Bearer token-a"},
+                                json={"question": "What happened to the Cedar contract?"})
+        assert response.status_code == 429
+        assert "quota" in response.json()["detail"]
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_ask_filters_claims_and_scopes_sources_through_http(sessions, monkeypatch):
     calls = []
 
     class Model:
-        settings = SimpleNamespace(gemini_judge_model="judge", gemini_api_key="test")
+        settings = SimpleNamespace(xai_judge_model="judge", xai_api_key="test")
 
         def structured(self, *, task, prompt, workspace_id, **kwargs):
             assert workspace_id == "a"

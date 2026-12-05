@@ -19,7 +19,7 @@ from app.main import app
 
 
 class StubModel:
-    settings = SimpleNamespace(gemini_extraction_model="extract-model", gemini_judge_model="judge-model")
+    settings = SimpleNamespace(xai_extraction_model="extract-model", xai_judge_model="judge-model")
 
     def __init__(self, bad_quote=False):
         self.calls = []

@@ -131,7 +131,7 @@ class AnalogyEngine:
         return schema.model_validate(self.client.structured(
             workspace_id=self.workspace_id, task=task, system=prompt,
             prompt=json.dumps(payload, ensure_ascii=False), schema=schema.model_json_schema(),
-            model=self.client.settings.gemini_judge_model if quick else self.client.settings.gemini_analogy_model,
+            model=self.client.settings.xai_judge_model if quick else self.client.settings.xai_analogy_model,
             max_tokens=4096 if quick else 8192,
         ))
 

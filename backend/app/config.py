@@ -9,10 +9,11 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     database_url: str = "postgresql+psycopg://echo:echo@localhost:5432/echo"
-    gemini_api_key: str | None = None
-    gemini_extraction_model: str = "gemini-3.8-flash"
-    gemini_judge_model: str = "gemini-3.5-flash-lite"
-    gemini_analogy_model: str = "gemini-3.5-flash-lite"
+    xai_api_key: str | None = None
+    xai_base_url: str = "https://api.x.ai/v1"
+    xai_extraction_model: str = "grok-4.3"
+    xai_judge_model: str = "grok-4.3"
+    xai_analogy_model: str = "grok-4.3"
     echo_review_tokens: dict[str, dict[str, Any]] = Field(default_factory=dict)
     echo_review_origin: str = "http://localhost:3000"
     github_webhook_secret: str | None = None
@@ -23,4 +24,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

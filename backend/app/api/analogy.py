@@ -2,7 +2,6 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from google.genai.errors import APIError
 from httpx import TransportError
 from pydantic import Field
 from sqlalchemy.orm import Session
@@ -16,7 +15,7 @@ from app.db.session import get_db
 from app.engines.analogy import AnalogyEngine, gate, vote
 from app.extract.schemas import StrictModel
 from app.ingest.embeddings import FastEmbedder
-from app.llm.client import LLMClient
+from app.llm.client import LLMClient, LLMProviderError
 from app.retrieval.hybrid import WorkspaceRetrieval
 from app.retrieval.rerank import FastReranker
 
@@ -39,15 +38,21 @@ def find_analogies(request: AnalogyRequest, who: Annotated[Viewer, Depends(viewe
                    embedder: Annotated[FastEmbedder, Depends(ask_embedder)],
                    reranker: Annotated[FastReranker, Depends(analogy_reranker)], response: Response):
     response.headers["Cache-Control"] = "no-store"
-    if not client.settings.gemini_api_key:
-        raise HTTPException(503, "Configure GEMINI_API_KEY to match past fixes")
+    if not client.settings.xai_api_key:
+        raise HTTPException(503, "Configure XAI_API_KEY to match past fixes")
     try:
         result = AnalogyEngine(session, who.workspace_id, who.groups, client, embedder, reranker).search(
             request.problem, set(request.exclude_artifact_ids),
         )
         session.commit()
         return result
-    except (APIError, TransportError, RuntimeError, ValueError, OSError) as error:
+    except LLMProviderError as error:
+        if error.status_code == 429:
+            raise HTTPException(429, "Grok request quota is exhausted. Try again after it resets") from error
+        if error.status_code in {401, 403} or error.invalid_api_key:
+            raise HTTPException(503, "xAI rejected XAI_API_KEY. Check the key and its access") from error
+        raise HTTPException(502, "Echo could not verify historical matches") from error
+    except (TransportError, RuntimeError, ValueError, OSError) as error:
         raise HTTPException(502, "Echo could not verify historical matches") from error
 
 

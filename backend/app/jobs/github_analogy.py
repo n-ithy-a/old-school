@@ -4,7 +4,6 @@ from datetime import datetime, timedelta, timezone
 import time
 
 import httpx
-from google.genai import errors
 from sqlalchemy import select
 
 from app.config import Settings, get_settings
@@ -14,7 +13,7 @@ from app.db.models import Workspace
 from app.db.session import SessionLocal
 from app.engines.analogy import AnalogyEngine, DeliveryPolicy, link_key, vote
 from app.ingest.embeddings import FastEmbedder
-from app.llm.client import LLMClient
+from app.llm.client import LLMClient, LLMProviderError
 from app.retrieval.rerank import FastReranker
 
 MAX_ATTEMPTS = 5
@@ -59,7 +58,7 @@ def deliver_one(sessions, settings: Settings, github: GitHubClient, llm: LLMClie
                 else:
                     job.status = "no_match"
             job.last_error = None
-        except (httpx.HTTPError, errors.APIError, RuntimeError, ValueError, OSError) as error:
+        except (httpx.HTTPError, LLMProviderError, RuntimeError, ValueError, OSError) as error:
             # Never persist request headers, prompts, or provider response bodies.
             job.last_error = type(error).__name__
             if job.attempts >= MAX_ATTEMPTS:
@@ -101,8 +100,8 @@ def main():
     settings = get_settings()
     if not settings.github_token or not settings.github_analogy_repos:
         parser.error("GITHUB_TOKEN and GITHUB_ANALOGY_REPOS are required")
-    if not args.feedback and not settings.gemini_api_key:
-        parser.error("GEMINI_API_KEY is required for the delivery worker")
+    if not args.feedback and not settings.xai_api_key:
+        parser.error("XAI_API_KEY is required for the delivery worker")
 
     with GitHubClient(settings.github_token) as github:
         if args.feedback:
