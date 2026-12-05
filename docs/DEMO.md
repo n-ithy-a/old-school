@@ -55,13 +55,17 @@ Backup example with stronger jargon contrast: *"Carrier sync workers are running
 
 > "Different team, different words, same problem. And the fix was already written down."
 
-## 4. Same question, earlier date → different answer (40 s)
+## 4. Earlier as_of → a different answer (40 s)
 
 Back on **Ask**, set **As of = 2026-07-01** and ask:
 
+> **What price per 1M events did Ripplestream charge?**
+
+Echo answers **$0.36 per 1M events**, citing ADR-009 (2026-02-10), because that was all it knew on July 1. Now clear *As of* and ask:
+
 > **What does Ripplestream cost per million events?**
 
-Echo answers $0.36 (from the ADR). Clear *As of* (or set 2026-07-20) and ask again. Now the answer cites the July 15 price increase to $0.52.
+Echo answers **$0.52 per 1M events**, citing the newer list-price evidence. (Use these exact two wordings. Both are cached. With the identical wording, the 2026-07-01 run declines because its only claim fails verification, which is honest but less visual.) For a same-question comparison, use the **As of** picker on **Decisions** (step 2): Ripplestream is Holding on 2026-07-01 and At Risk after 2026-07-15.
 
 ## 5. A question with no evidence → Echo declines (20 s)
 
