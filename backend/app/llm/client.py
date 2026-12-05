@@ -63,6 +63,8 @@ class RateLimiter:
 
 
 _LIMITERS: dict[float, RateLimiter] = {}
+# Models whose daily quota ran out in this process; requests move to the next fallback model.
+_EXHAUSTED: set[str] = set()
 
 
 class LLMClient:
@@ -116,8 +118,10 @@ class LLMClient:
                 pass
         if not api_key:
             raise RuntimeError("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for model calls")
+        served = selected_model
         if self.provider == "gemini":
-            text, usage = self._gemini(api_key, selected_model, system_text, prompt, schema, max_tokens)
+            text, usage, served = self._gemini_with_fallback(api_key, selected_model, system_text, prompt, schema,
+                                                             max_tokens)
         else:
             text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
         result = json.loads(text)
@@ -129,7 +133,7 @@ class LLMClient:
                 session.add(LLMUsage(
                     workspace_id=workspace_id,
                     task=task,
-                    model=selected_model,
+                    model=served,
                     input_tokens=max(0, input_tokens - cache_read),
                     output_tokens=output_tokens,
                     cache_read=cache_read,
@@ -143,6 +147,25 @@ class LLMClient:
             temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, cache_path)
         return result
+
+    def _gemini_with_fallback(self, api_key, model, system, prompt, schema, max_tokens):
+        """Try the configured model, then GEMINI_FALLBACK_MODELS when a model's daily quota is exhausted.
+
+        The cache stays keyed by the configured model, so replays hit the cache whichever model served the call."""
+        fallbacks = [item.strip() for item in str(getattr(self.settings, "gemini_fallback_models", "") or "").split(",")
+                     if item.strip()]
+        chain = [item for item in dict.fromkeys([model, *fallbacks]) if item not in _EXHAUSTED] or [model]
+        last_error = None
+        for candidate in chain:
+            try:
+                text, usage = self._gemini(api_key, candidate, system, prompt, schema, max_tokens)
+                return text, usage, candidate
+            except LLMProviderError as error:
+                if error.status_code not in {404, 429}:
+                    raise
+                _EXHAUSTED.add(candidate)
+                last_error = error
+        raise last_error
 
     def _gemini(self, api_key, model, system, prompt, schema, max_tokens):
         payload = {
