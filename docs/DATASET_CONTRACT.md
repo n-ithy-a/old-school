@@ -47,3 +47,11 @@ The offline evaluation module is the only reader of the answer key and world dat
 - Scenarios without the revealed evidence or target labels needed to grade them contribute to the skipped count. Monitor scenarios use current active alerts in the evaluation snapshot. A negative control can set `task: "analogy"` to evaluate gated analogy suggestions. Q&A can use an `as_of` date.
 - Q&A citation precision compares cited quotes against the reference evidence. Both systems' claims receive a separate faithfulness verdict from the same evaluator. Abstention accuracy compares whether each system answered with whether the question was marked answerable.
 - The vector-only baseline uses the same workspace, eligible evidence, model, and access groups. It skips the knowledge graph, query expansion, reranking, and verification during generation. The existing monitor has no standalone knowledge-at-risk detector, so those cases can register a miss in Echo's detection score.
+
+## Phase 7
+
+MongoDB collections map into canonical evidence through an administrator-approved YAML mapping. The sampling action examines up to 20 records and proposes field paths. A mapping can use dotted paths for dates, authors, participants, permissions and body placeholders. The ACL defaults to restricted. Missing or malformed dynamically mapped ACL values make the record private. Resume tokens remain in PostgreSQL alongside the source configuration. MongoDB's BSON `_id` determines record identity for changes and deletes, including when the display ID maps to another field.
+
+The worker backfills and resumes from a durable checkpoint. MongoDB deletes and corrections invalidate derived nodes, links, premise checks, alerts, glossary entries and analogy suggestions and votes. Independent cited artifacts are marked for re-extraction. The repair command reruns extraction and monitors the rebuilt graph. Echo deletes remove local evidence and suppress re-import for the same source record. External copies, including previously posted GitHub comments, require separate removal.
+
+A worker runs per approved collection. If a resume token expires, use an explicit reconciliation against the current collection. Timestamp-only polling cannot reliably detect deletions. Change streams require a replica set or a sharded deployment.

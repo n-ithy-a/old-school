@@ -39,7 +39,7 @@ python -m app.ingest folder ../dataset/artifacts --workspace WORKSPACE_ID
 
 Use the ID returned by the workspace command. You can pass an ordinary evidence folder or a Slack export folder in place of `../dataset/artifacts`. Use `--exclude relative/path` for each folder or file to skip. The CLI reports artifact and span counts, unchanged artifacts, and warnings. Use `--no-embeddings` when checking parsing offline. Run the same import without that option to add embeddings.
 
-An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27017/echo --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
+An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27018/echo?directConnection=true --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
 
 See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import behavior and the remaining review checkpoints.
 
@@ -147,3 +147,29 @@ python -m app.eval run --dataset ../dataset --workspace TEST_WORKSPACE_ID --spli
 Choose the workspace's `analogy_threshold` using the development split and freeze it for the test run. Open [Scoreboard](http://localhost:3000/scoreboard), enter the workspace admin token, and select the split for raw counts and percentages.
 
 The Enterprise RAG import samples have no benchmark key. Use `--dataset ../demo/evaluation --questions ../demo/evaluation/reviewed-questions.json` for the small synthetic fixture after importing its `artifacts/` directory. See the [evaluation contract](docs/DATASET_CONTRACT.md#phase-6) for label formats and coverage.
+
+## Connect MongoDB and inspect the deletion cascade
+
+Start the local single-node replica set. The published port defaults to 27018. The backend container connects to `mongo:27017`.
+
+```powershell
+docker compose up -d --wait mongo postgres
+docker compose exec -T mongo mongosh --quiet --eval 'db.getSiblingDB("echo_demo").incidents.insertOne({summary:"Duplicate delivery", resolution:{notes:"Save the message ID with the update."}})'
+```
+
+Set `ECHO_MONGO_URIS` in `.env`, keyed by the workspace ID. Use MongoDB credentials restricted to the approved databases in that workspace. For the local Docker fixture use:
+
+```dotenv
+ECHO_MONGO_URIS='{"WORKSPACE_ID":"mongodb://mongo:27017/?replicaSet=rs0"}'
+```
+
+Recreate the backend so it reads the setting. Open [Sources](http://localhost:3000/sources) with a workspace admin token. Sample `echo_demo.incidents`, edit the YAML, set `acl: {visibility: internal}` for this synthetic collection, and approve. Fields mapped to the body become the cited source text. The optional Grok proposal sends field names and types to xAI.
+
+```powershell
+docker compose up -d --build backend frontend
+docker compose exec backend python -m app.jobs.mongo_sync --workspace WORKSPACE_ID --source SOURCE_ID --follow
+```
+
+Copy the source ID shown on the Sources page. The worker backfills once, then follows the collection. Add `--no-embeddings` for a keyword-only demo. In another terminal, insert or update a synthetic record and reload Sources. Deleting a document in MongoDB removes it from Echo and shows the counts under **Last MongoDB deletion**. **Preview deletion** shows the impact of deleting from Echo directly. A local deletion suppresses future reimports for the same source record.
+
+To rebuild graph records and reevaluate premises after a deletion or correction, run `docker compose exec -T backend python -m app.ingest repair --workspace WORKSPACE_ID`. This uses the configured model provider. If a change-stream checkpoint is older than MongoDB's oplog history, start the worker with `--reconcile --follow` after checking the approved mapping.
