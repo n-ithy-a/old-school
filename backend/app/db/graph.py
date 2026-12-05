@@ -76,3 +76,20 @@ class GlossaryEntry(WorkspaceRow, Base):
     team: Mapped[str | None] = mapped_column(Text)
     examples: Mapped[list] = mapped_column(JSON)
     approved: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ExtractionFailure(WorkspaceRow, Base):
+    """A record dropped during extraction, kept for review: which artifact, which quote, and why."""
+
+    __tablename__ = "extraction_failures"
+    __table_args__ = (
+        scoped_fk("artifact_id", "artifacts"),
+        Index("ix_extraction_failures_artifact", "workspace_id", "artifact_id"),
+    )
+    artifact_id: Mapped[str] = mapped_column(String(36))
+    cache_key: Mapped[str] = mapped_column(String(64))
+    record_kind: Mapped[str | None] = mapped_column(String(20))
+    record_title: Mapped[str | None] = mapped_column(Text)
+    span_id: Mapped[str | None] = mapped_column(String(36))
+    quote: Mapped[str | None] = mapped_column(Text)
+    reason: Mapped[str] = mapped_column(Text)
