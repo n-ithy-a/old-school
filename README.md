@@ -28,24 +28,30 @@ npm run build
 
 ## Import into a workspace
 
-Start PostgreSQL with `docker compose up -d postgres`. From the `backend` directory, install the dependencies and apply the migrations. The first embedding run downloads model weights.
+Echo imports any dataset in the format described in [the dataset contract](docs/DATASET_CONTRACT.md). Start the databases with `docker compose up -d postgres mongo`. The Echo MongoDB listens on host port 27018. From the `backend` directory, install the dependencies and apply the migrations. The first embedding run downloads the model weights.
 
 ```powershell
 python -m pip install -r requirements.txt -r requirements-embeddings.txt
 python -m alembic upgrade head
+python -m app.ingest validate-dataset ../dataset
+python ../infra/seed_mongo.py ../dataset/seeds/mongo
 python -m app.ingest create-workspace "Example Company"
-python -m app.ingest folder ../dataset/artifacts --workspace WORKSPACE_ID
+python -m app.ingest import ../dataset --workspace WORKSPACE_ID
 ```
 
-Use the ID returned by the workspace command. You can pass an ordinary evidence folder or a Slack export folder in place of `../dataset/artifacts`. Folders named `answer_key`, `world`, `_work`, `eval` or `evaluation` are never read, and linked paths are rejected. Use `--exclude relative/path` for each additional folder or file to skip. The CLI reports artifact and span counts, unchanged artifacts, and warnings. Use `--no-embeddings` when checking parsing offline. Run the same import without that option to add embeddings.
+`validate-dataset` checks the layout and manifest without writing anything. `import` reads `artifacts/` and the Mongo records named by `seeds/mongo/README.json`. Use `--mongo-files` to read the seed files directly instead of MongoDB, or `--no-mongo` to skip them. The command reports artifact and span counts, unchanged artifacts, items imported as restricted because the manifest doesn't list them, and warnings.
 
-An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`, or together with the evidence folder as `folder ../dataset/artifacts --mongo-seeds ../dataset/seeds/mongo --workspace WORKSPACE_ID`. Seed documents without an `acl` field are restricted. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27017/echo --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
+- `--dry-run` shows what would change without writing.
+- `--no-embeddings` checks parsing offline. Run the import again without it to add embeddings.
+- `--exclude relative/path` skips another folder or file. Evaluation folders (`answer_key`, `world`, `_work` and similar) are never read.
 
-See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import behavior and the remaining review checkpoints.
+Running `import` again writes only new or changed artifacts.
+
+Manage workspaces with `list-workspaces`, `reset-workspace --workspace ID` (removes extracted records and the glossary, keeps the evidence) and `delete-workspace --workspace ID` (asks for confirmation unless you pass `--yes`). The `folder` and `mongo` commands import an `artifacts/` folder, a plain evidence folder or a MongoDB instance on their own. Run `python -m app.ingest --help` for the full list.
 
 ## Extract and review records
 
-Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the repository's `.env`. Echo defaults to Gemini 3.8 Flash for extraction and Gemini 3.5 Flash-Lite for record matching. You can override them with `GEMINI_EXTRACTION_MODEL` and `GEMINI_JUDGE_MODEL`. Echo sends source text to the Gemini API during extraction.
+Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the repository's `.env`. Echo defaults to Gemini 3.8 Flash for extraction and Gemini 3.5 Flash-Lite for record matching. You can override them with `GEMINI_EXTRACTION_MODEL` and `GEMINI_JUDGE_MODEL`. On a free-tier key, set `GEMINI_EXTRACTION_MODEL=gemini-3.5-flash-lite`, which has a larger daily quota. Echo spaces requests to `GEMINI_REQUESTS_PER_MINUTE` (default 10). It waits and retries when Gemini returns 429 and gives a retry delay up to `GEMINI_MAX_RETRY_WAIT` seconds (default 120). A longer wait, such as an exhausted daily quota, stops the run with exit code 3. Run the same command later and extraction resumes where it stopped. Echo sends source text to the Gemini API during extraction.
 
 If you already ran Echo with Docker, rebuild the backend after changing providers:
 
@@ -60,7 +66,7 @@ python -m alembic upgrade head
 python -m app.ingest extract --workspace WORKSPACE_ID
 ```
 
-Run extraction again after each new import. The CLI reports the number of extracted and unchanged artifacts. An unchanged artifact with the same extraction model and schema has no new model calls. Use `--no-embeddings` on the extraction command to use title similarity for merge candidates on a machine without FastEmbed. To limit cost while trying Echo, extract one dated slice with `--since 2026-01-01 --until 2026-02-01`; undated artifacts are skipped by a slice.
+Run extraction again after each new import. The CLI reports the number of extracted and unchanged artifacts. An unchanged artifact with the same extraction model and schema has no new model calls. Use `--no-embeddings` on the extraction command to use title similarity for merge candidates on a machine without FastEmbed. To limit cost while trying Echo, extract one dated slice with `--since 2026-01-01 --until 2026-02-01`; undated artifacts are skipped by a slice. If a record's quote is not found verbatim in its source, Echo drops that record, logs it in the `extraction_failures` table and continues. The command reports dropped records by reason. Use `--retry-failed` to re-extract the artifacts that had drops.
 
 Add a review token to `.env`, using a random secret as the JSON key and the imported workspace ID as the scope:
 
