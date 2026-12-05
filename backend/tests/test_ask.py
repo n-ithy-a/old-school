@@ -151,14 +151,14 @@ def test_ask_turns_model_quota_into_search_only_sources(sessions, monkeypatch):
         settings = SimpleNamespace(api_key="test")
 
         def structured(self, **kwargs):
-            raise LLMProviderError(429)
+            raise LLMProviderError(429, daily=True, detail="tokens per day")
 
     def db():
         with sessions() as session:
             yield session
 
     monkeypatch.setattr(extraction, "get_settings", lambda: SimpleNamespace(echo_review_tokens={
-        "token-a": {"workspace_id": "a"},
+        "token-a": {"workspace_id": "a", "admin": True},
     }))
     app.dependency_overrides.update({get_db: db, ask_client: QuotaModel, ask_embedder: lambda: None})
     try:
@@ -169,11 +169,45 @@ def test_ask_turns_model_quota_into_search_only_sources(sessions, monkeypatch):
             body = response.json()
             assert body["search_only"] is True
             assert body["message"] == "AI answers paused: showing most relevant sources"
+            assert body["admin_notice"] == (
+                "Groq daily limit reached. Update GROQ_API_KEY in .env and run: "
+                "docker compose up -d --force-recreate backend"
+            )
             assert body["sources"]
             citation = body["sources"][0]
             opened = api.get(f"/evidence/spans/{citation['span_id']}", headers={"Authorization": "Bearer token-a"})
             assert opened.status_code == 200
             assert citation["quote"] in opened.json()["text"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_ask_invalid_groq_key_is_search_only_with_admin_notice(sessions, monkeypatch):
+    class InvalidKeyModel:
+        def structured(self, **kwargs):
+            raise LLMProviderError(401, invalid_api_key=True)
+
+    def db():
+        with sessions() as session:
+            yield session
+
+    monkeypatch.setattr(extraction, "get_settings", lambda: SimpleNamespace(echo_review_tokens={
+        "admin-token": {"workspace_id": "a", "admin": True},
+        "review-token": {"workspace_id": "a", "admin": False},
+    }))
+    app.dependency_overrides.update({get_db: db, ask_client: InvalidKeyModel, ask_embedder: lambda: None})
+    try:
+        with TestClient(app) as api:
+            admin = api.post("/ask", headers={"Authorization": "Bearer admin-token"},
+                             json={"question": "What happened to the Cedar contract?"})
+            assert admin.status_code == 200
+            assert admin.json()["llm_status"] == "invalid"
+            assert "Groq API key is invalid" in admin.json()["admin_notice"]
+            reviewer = api.post("/ask", headers={"Authorization": "Bearer review-token"},
+                                json={"question": "What happened to the Cedar contract?"})
+            assert reviewer.status_code == 200
+            assert "admin_notice" not in reviewer.json()
+            assert "llm_status" not in reviewer.json()
     finally:
         app.dependency_overrides.clear()
 

@@ -30,7 +30,7 @@ async function post<T>(path: string, token: string, payload: object): Promise<T>
   });
   if (response.status === 401) throw new Error("The workspace review token was not accepted.");
   if (response.status === 429) throw new Error("The model request quota is exhausted. Try again after it resets.");
-  if (response.status === 503) throw new Error("Add a valid GEMINI_API_KEY (or XAI_API_KEY) before searching.");
+  if (response.status === 503) throw new Error("Add a valid GROQ_API_KEY before searching.");
   if (!response.ok) throw new Error("Echo couldn’t complete the request. Try again.");
   return response.json();
 }

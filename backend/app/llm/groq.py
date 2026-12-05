@@ -121,7 +121,11 @@ def chat_json(http: httpx.Client, api_key: str, model: str, system: str, prompt:
             _set_status("invalid", model, "The GROQ_API_KEY was rejected")
             raise error_type(response.status_code, invalid_api_key=True, detail="The GROQ_API_KEY was rejected")
         if response.status_code == 429:
-            wait = _duration(response.headers.get("retry-after")) or _duration(_try_again(message)) or 10
+            wait = _duration(response.headers.get("retry-after"))
+            if wait is None:
+                wait = _duration(_try_again(message))
+            if wait is None:
+                wait = 10
             daily = bool(re.search(r"per day|\(TPD\)|\(RPD\)|daily quota|daily limit", message, re.I))
             if daily:
                 _set_status("limit", model, message)

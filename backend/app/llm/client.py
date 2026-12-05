@@ -202,7 +202,7 @@ class LLMClient:
             temp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
             temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, cache_path)
-        self._record(task, selected_model, served, cache_path if not cache_decline else None, live=True)
+        self._record(task, selected_model, served, cache_path if not cache_decline else None, live=True, usage=usage)
         return result
 
     @staticmethod
@@ -218,11 +218,14 @@ class LLMClient:
         return list(calls)
 
     @staticmethod
-    def _record(task: str, configured: str, served: str, written: Path | None, *, live: bool = False) -> None:
+    def _record(task: str, configured: str, served: str, written: Path | None, *, live: bool = False,
+                usage: tuple[int, int, int] | None = None) -> None:
         calls = getattr(_TRACE, "calls", None)
         if calls is not None:
             calls.append({"task": task, "configured": configured, "served": served,
                           "fallback": served != configured, "live": live,
+                          "input_tokens": max(0, (usage or (0, 0, 0))[0] - (usage or (0, 0, 0))[2]),
+                          "output_tokens": (usage or (0, 0, 0))[1],
                           "path": str(written) if written else None})
 
     @staticmethod

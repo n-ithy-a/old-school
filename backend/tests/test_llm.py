@@ -146,6 +146,30 @@ def test_groq_does_not_cache_a_draft_decline(tmp_path):
     assert path is not None and not path.exists()
 
 
+def test_groq_waits_and_retries_a_per_minute_throttle(monkeypatch):
+    import app.llm.groq as groq
+
+    sleeps = []
+    calls = []
+    monkeypatch.setattr(groq.time, "sleep", sleeps.append)
+
+    def reply(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "0.5"},
+                                  json={"error": {"message": "rate limit reached per minute (TPM)"}})
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"ok":true}'}}], "usage": {}})
+
+    with httpx.Client(base_url="https://api.groq.com/openai/v1/", transport=httpx.MockTransport(reply)) as http:
+        text, _ = groq.chat_json(http, "test", "mock/throttle", "JSON only", "Return JSON {ok:true}",
+                                 {"type": "object", "properties": {"ok": {"type": "boolean"}},
+                                  "required": ["ok"]}, "throttle", 100, max_wait=20,
+                                 error_type=LLMProviderError)
+    assert json.loads(text) == {"ok": True}
+    assert len(calls) == 2
+    assert sleeps == [pytest.approx(0.7)]
+
+
 def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
     import app.llm.client as llm_module
 

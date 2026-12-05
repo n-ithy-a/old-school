@@ -52,7 +52,7 @@ def main():
     parser.add_argument("--questions", type=Path)
     parser.add_argument("--group", action="append", default=[])
     parser.add_argument("--label", help="Dataset label shown on the scoreboard")
-            parser.add_argument("--allow-model-calls", choices=("groq", "gemini", "xai"),
+    parser.add_argument("--allow-model-calls", choices=("groq", "gemini", "xai"),
                         help="Explicitly authorize sending benchmark questions and evidence excerpts to the configured model provider for this run")
     args = parser.parse_args()
     try:

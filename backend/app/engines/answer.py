@@ -101,6 +101,10 @@ def answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient
         result["answered_live"] = any(call.get("live") for call in calls)
         result["provider"] = client.provider
         result["elapsed_seconds"] = round(time.perf_counter() - started, 2)
+        result["tokens"] = {
+            "input": sum(call.get("input_tokens", 0) for call in calls),
+            "output": sum(call.get("output_tokens", 0) for call in calls),
+        }
         if not result["claims"]:
             client.forget_fallback_results(calls)
             client.forget_results(calls)

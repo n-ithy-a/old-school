@@ -39,7 +39,7 @@ def find_analogies(request: AnalogyRequest, who: Annotated[Viewer, Depends(viewe
                    reranker: Annotated[FastReranker, Depends(analogy_reranker)], response: Response):
     response.headers["Cache-Control"] = "no-store"
     if not client.settings.llm_api_key:
-        raise HTTPException(503, "Configure GEMINI_API_KEY (or XAI_API_KEY) to match past fixes")
+        raise HTTPException(503, "Configure GROQ_API_KEY to match past fixes")
     try:
         result = AnalogyEngine(session, who.workspace_id, who.groups, client, embedder, reranker).search(
             request.problem, set(request.exclude_artifact_ids),

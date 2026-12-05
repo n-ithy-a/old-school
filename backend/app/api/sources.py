@@ -80,7 +80,7 @@ def mongo_proposal(body: Sample, who: Admin):
         return proposal
     provider = LLMClient(SessionLocal)
     if not provider.settings.llm_api_key:
-        raise HTTPException(503, "Configure GEMINI_API_KEY (or XAI_API_KEY) before requesting model assistance")
+        raise HTTPException(503, "Configure GROQ_API_KEY before requesting model assistance")
     try:
         revised = Mapping.model_validate(provider.structured(
             workspace_id=who.workspace_id, task="mongo_mapping_proposal",

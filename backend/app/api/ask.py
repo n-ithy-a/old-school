@@ -68,7 +68,7 @@ def ask(request: AskRequest, who: Annotated[Viewer, Depends(viewer)], session: A
             result["admin_notice"] = "Groq is offline or unavailable. Update GROQ_API_KEY or check connectivity."
     else:
         # Provider diagnostics are operator detail. Source-only fallback remains visible to all workspace members.
-        for key in ("answered_by", "fallback_used", "answered_live", "provider", "elapsed_seconds", "llm_status"):
+        for key in ("answered_by", "fallback_used", "answered_live", "provider", "elapsed_seconds", "tokens", "llm_status"):
             result.pop(key, None)
         result.pop("admin_notice", None)
     return result
