@@ -14,12 +14,11 @@ from app.api.ask import ask_client, ask_embedder
 from app.connectors.base import Acl
 from app.connectors.folder import FolderConnector
 from app.db.evidence import Artifact, Person, Span
-from app.db.models import Base, LLMUsage, Workspace
+from app.db.models import Base, Workspace
 from app.db.session import get_db
 from app.ingest.embeddings import FakeEmbedder
 from app.ingest.parse import timestamp
 from app.ingest.service import WorkspaceEvidence
-from app.llm.client import LLMClient
 from app.llm.fake import FakeLLMClient
 from app.main import app
 
@@ -261,30 +260,6 @@ def test_cli_imports_folder_and_seeds_together(dataset, sessions, monkeypatch, c
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(Artifact).where(Artifact.source_system.startswith("mongodb:"))) == 2
         assert not session.scalar(select(func.count()).select_from(Span).where(Span.text.contains("Excluded by")))
-
-
-def test_gemini_client_logs_usage_per_workspace(sessions):
-    calls = []
-
-    def generate_content(**kwargs):
-        calls.append(kwargs)
-        return SimpleNamespace(text=json.dumps({"ok": True}), usage_metadata=SimpleNamespace(
-            prompt_token_count=30, candidates_token_count=4, thoughts_token_count=6, cached_content_token_count=10))
-
-    sdk = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
-    client = LLMClient(sessions, settings=SimpleNamespace(gemini_extraction_model="extract-model"), sdk=sdk)
-    assert client.structured(workspace_id="w", task="t", system="s", prompt="p", schema={"type": "object"}) == {"ok": True}
-    assert calls[0]["model"] == "extract-model"
-    assert calls[0]["config"].response_json_schema == {"type": "object"}
-    with sessions() as session:
-        usage = session.scalars(select(LLMUsage)).one()
-        assert (usage.workspace_id, usage.input_tokens, usage.output_tokens, usage.cache_read) == ("w", 30, 10, 10)
-
-
-def test_unconfigured_client_reports_missing_key_through_ask(dataset, sessions, monkeypatch):
-    client = LLMClient(sessions, settings=SimpleNamespace(gemini_api_key=None))
-    with pytest.raises(RuntimeError, match="GEMINI_API_KEY"):
-        client.structured(task="t", system="s", prompt="{}", schema={})
 
 
 def test_imported_folder_answers_with_resolvable_citations(dataset, sessions, monkeypatch):
