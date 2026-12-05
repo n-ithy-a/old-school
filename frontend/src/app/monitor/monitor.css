@@ -1,0 +1,86 @@
+.monitor {
+  max-width: 880px;
+  padding-bottom: 64px;
+}
+.monitor a {
+  color: inherit;
+  text-decoration: none;
+}
+.monitor h1 {
+  margin: 42px 0 24px;
+  font-size: clamp(36px, 7vw, 60px);
+}
+.monitor h2 {
+  margin: 24px 0 12px;
+  font-size: 22px;
+}
+.monitor h3 {
+  margin: 0 0 10px;
+}
+.monitor-card {
+  background: #162137;
+  border: 1px solid #2a3a54;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.monitor-form {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.monitor button, .monitor input[type="password"] {
+  background: #0d1320;
+  color: #eef3fc;
+  border: 1px solid #455676;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+}
+.monitor button {
+  cursor: pointer;
+}
+.monitor button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+.monitor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 10px;
+}
+.monitor-controls > span:first-child, .monitor-controls > h2:first-child {
+  margin-right: auto;
+}
+.monitor-path {
+  color: #69ddc1;
+}
+.monitor-list {
+  list-style: none;
+  padding: 0;
+}
+.monitor-list li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid #2a3a54;
+  padding-block: 10px;
+}
+.monitor figcaption, .monitor-quiet {
+  color: #a8b7cf;
+  font-size: 13px;
+}
+.monitor figure, .monitor blockquote {
+  margin: 10px 0 4px;
+}
+.monitor blockquote {
+  border-left: 2px solid #69ddc1;
+  padding-left: 10px;
+}
+.monitor-risk, .monitor-error {
+  color: #ffb4ab;
+}

@@ -11,9 +11,10 @@ export default function Home() {
     <main className="shell">
       <header className="header">
         <div className="brand"><span className="mark">◉</span> Echo</div>
-        <nav aria-label="Echo tools" style={{ display: "flex", gap: 8 }}>
+        <nav aria-label="Echo tools" style={{ display: "flex", flexWrap: "wrap", justifyContent: "end", gap: 8 }}>
           <a className="phase" href="/ask">Ask</a>
           <a className="phase" href="/records">Evidence review</a>
+          <a className="phase" href="/monitor">Premise Monitor</a>
         </nav>
       </header>
       <section className="hero">
