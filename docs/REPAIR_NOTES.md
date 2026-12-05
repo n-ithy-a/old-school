@@ -67,3 +67,31 @@ and selects it when given an Anthropic SDK. Gemini is the default provider for e
 
 `google-genai` (imported by `api/ask.py`) and `pgvector` (imported by `db/graph.py`) were missing from
 `requirements.txt`. `requirements-embeddings.txt`, referenced by the README, did not exist.
+
+## Decisions made while rebuilding
+
+These were not recoverable from the callers and were inferred from the dataset or the contract.
+
+- **Manifest.** `_manifest.jsonl` in the evidence folder. Each entry becomes one artifact with the entry's
+  `artifact_id`, type (`email_thread`, `chat_thread` and `hr_export` become `email`, `chat` and `hr`), source
+  system, date, author and ACL. Paths are relative to the manifest folder or its parent. Files holding many records
+  (`github_issues.json`, the Jira CSV, Mongo seed files) are matched to entries by `native_id`; a shared Slack day
+  file is matched by the thread's start date. Paths into evaluation folders are rejected with a warning.
+- **Unlisted files.** When a manifest exists, files it does not list (for example `email/all_mail.mbox` and
+  `crm.accounts.json`) are imported as restricted, because they may duplicate restricted evidence. Without a
+  manifest, documents and messages are `internal` and structured records without an inline ACL are restricted.
+- **Span text.** Newlines are normalized and markdown bold and inline-code markers are removed, so model quotes
+  match what readers see. Offsets index this extracted text, not the raw file.
+- **Meetings.** A `.vtt` or speaker-labelled `.txt` transcript and its `<stem>_notes.md` form one artifact. Turn
+  times are offsets from the `Start:` header or VTT `NOTE` time. Times without a zone are treated as UTC.
+- **Embeddings.** FastEmbed `BAAI/bge-small-en-v1.5` (384 dimensions), loaded on first use.
+- **Mongo seeds.** `--mongo-seeds DIR` alongside an evidence folder applies that folder's manifest to the seeds.
+  `folder SEEDS --mongo-seeds` on its own has no manifest, so seed documents without an `acl` field are restricted.
+
+## Known limitations
+
+- Extraction stops at the first artifact whose model output quotes evidence inexactly. This is Phase 2 behaviour
+  covered by `test_uncited_output_rolls_back_and_corrections_remove_stale_nodes`; completed artifacts stay
+  committed and a rerun resumes.
+- When an artifact is replaced, records that another artifact's extraction linked to as `same` are removed with
+  it, and that other artifact is not re-extracted automatically.
