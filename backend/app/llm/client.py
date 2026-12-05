@@ -1,9 +1,13 @@
-"""Structured-output LLM adapter. Every successful call records token usage for its workspace.
+"""Gemini structured-output client. Every successful call records token usage for its workspace.
 
-Gemini is the default provider. An Anthropic adapter is kept for callers that supply an Anthropic SDK.
+Calls are paced per model (`GEMINI_REQUESTS_PER_MINUTE`). A 429 response waits for the delay the API asks for and
+retries, so per-minute limits pause a run instead of failing it. When the requested wait is longer than
+`GEMINI_MAX_RETRY_WAIT` seconds, as with a daily quota, the error is raised so callers can stop and resume later.
 """
 
 import json
+import re
+import threading
 import time
 from collections.abc import Callable
 from typing import Any
@@ -13,15 +17,48 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db.models import LLMUsage
 
-TRANSIENT = {"RateLimitError", "APIConnectionError", "InternalServerError", "ServerError", "TransportError",
-             "ConnectError", "ReadTimeout", "RemoteProtocolError"}
+TRANSIENT = {"ServerError", "TransportError", "ConnectError", "ReadTimeout", "RemoteProtocolError"}
+RATE_LIMIT_RETRIES = 6
 
 
-def _transient(error: Exception) -> bool:
-    if error.__class__.__name__ in TRANSIENT:
-        return True
-    # google.genai.errors.ClientError carries the HTTP status; 429 is a quota or rate limit.
-    return error.__class__.__name__ == "ClientError" and getattr(error, "code", None) == 429
+def is_rate_limited(error: Exception) -> bool:
+    return getattr(error, "code", None) == 429
+
+
+def retry_delay(error: Exception) -> float | None:
+    """Seconds the API asked us to wait, from RetryInfo or the error message."""
+    details = getattr(error, "details", None) or {}
+    for item in (details.get("error", {}) if isinstance(details, dict) else {}).get("details", []) or []:
+        if isinstance(item, dict) and str(item.get("@type", "")).endswith("RetryInfo"):
+            match = re.fullmatch(r"([\d.]+)s", str(item.get("retryDelay", "")))
+            if match:
+                return float(match.group(1))
+    match = re.search(r"retry in (?:(\d+)h)?(?:(\d+)m)?([\d.]+)s", str(error))
+    if match:
+        hours, minutes, seconds = match.groups()
+        return int(hours or 0) * 3600 + int(minutes or 0) * 60 + float(seconds)
+    return None
+
+
+class RateLimiter:
+    """Spaces calls to the same model at least 60 / requests_per_minute seconds apart."""
+
+    def __init__(self, requests_per_minute: float, clock: Callable[[], float] = time.monotonic,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.interval = 60 / requests_per_minute if requests_per_minute > 0 else 0
+        self.clock, self.sleep = clock, sleep
+        self.next_slot: dict[str, float] = {}
+        self.lock = threading.Lock()
+
+    def wait(self, model: str) -> None:
+        if not self.interval:
+            return
+        with self.lock:
+            now = self.clock()
+            slot = max(now, self.next_slot.get(model, now))
+            self.next_slot[model] = slot + self.interval
+        if slot > now:
+            self.sleep(slot - now)
 
 
 class LLMClient:
@@ -31,19 +68,19 @@ class LLMClient:
         settings: Settings | None = None,
         sdk: Any | None = None,
         retries: int = 2,
+        sleep: Callable[[float], None] = time.sleep,
+        limiter: RateLimiter | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.session_factory = session_factory
         self.retries = retries
+        self.sleep = sleep
+        self.limiter = limiter or RateLimiter(getattr(self.settings, "gemini_requests_per_minute", 0), sleep=sleep)
         self.sdk = sdk
         if self.sdk is None and self.settings.gemini_api_key:
             from google import genai
 
             self.sdk = genai.Client(api_key=self.settings.gemini_api_key)
-
-    @property
-    def provider(self) -> str:
-        return "anthropic" if hasattr(self.sdk, "messages") else "gemini"
 
     def structured(
         self,
@@ -57,45 +94,37 @@ class LLMClient:
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
         if self.sdk is None:
-            raise RuntimeError("The LLM client is not configured. Set GEMINI_API_KEY.")
-        anthropic = self.provider == "anthropic"
-        selected_model = model or (self.settings.anthropic_sonnet_model if anthropic
-                                   else self.settings.gemini_extraction_model)
-        call = self._anthropic if anthropic else self._gemini
-        for attempt in range(self.retries + 1):
+            raise RuntimeError("The Gemini client is not configured. Set GEMINI_API_KEY.")
+        selected_model = model or self.settings.gemini_extraction_model
+        max_wait = getattr(self.settings, "gemini_max_retry_wait", 120)
+        failures = limited = 0
+        while True:
+            self.limiter.wait(selected_model)
             try:
-                text, usage = call(selected_model, system, prompt, schema, max_tokens)
+                text, usage = self._generate(selected_model, system, prompt, schema, max_tokens)
+                break
             except Exception as exc:
-                # Only transient provider errors are retried; malformed output and DB errors surface.
-                if not _transient(exc) or attempt == self.retries:
+                if is_rate_limited(exc):
+                    delay = retry_delay(exc)
+                    delay = min(2 ** limited * 5, 60) if delay is None else delay
+                    if delay > max_wait or limited >= RATE_LIMIT_RETRIES:
+                        raise
+                    limited += 1
+                    self.sleep(delay + 1)
+                    continue
+                # Other transient provider errors are retried briefly; malformed output and DB errors surface.
+                if exc.__class__.__name__ not in TRANSIENT or failures >= self.retries:
                     raise
-                time.sleep(min(2**attempt, 4))
-                continue
-            with self.session_factory() as session:
-                session.add(LLMUsage(workspace_id=workspace_id, task=task, model=selected_model,
-                                     cost_usd=None,  # Pricing changes; do not invent a cost.
-                                     **usage))
-                session.commit()
-            return json.loads(text)
-        raise AssertionError("unreachable")
+                failures += 1
+                self.sleep(min(2 ** failures, 8))
+        with self.session_factory() as session:
+            session.add(LLMUsage(workspace_id=workspace_id, task=task, model=selected_model,
+                                 cost_usd=None,  # Pricing changes; do not invent a cost.
+                                 **usage))
+            session.commit()
+        return json.loads(text)
 
-    def _anthropic(self, model, system, prompt, schema, max_tokens) -> tuple[str, dict[str, int]]:
-        response = self.sdk.messages.create(
-            model=model,
-            max_tokens=max_tokens,
-            system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-            messages=[{"role": "user", "content": prompt}],
-            output_config={"format": {"type": "json_schema", "schema": schema}},
-        )
-        usage = response.usage
-        return "".join(block.text for block in response.content if block.type == "text"), {
-            "input_tokens": usage.input_tokens,
-            "output_tokens": usage.output_tokens,
-            "cache_read": getattr(usage, "cache_read_input_tokens", 0) or 0,
-            "cache_write": getattr(usage, "cache_creation_input_tokens", 0) or 0,
-        }
-
-    def _gemini(self, model, system, prompt, schema, max_tokens) -> tuple[str, dict[str, int]]:
+    def _generate(self, model, system, prompt, schema, max_tokens) -> tuple[str, dict[str, int]]:
         from google.genai import types
 
         response = self.sdk.models.generate_content(

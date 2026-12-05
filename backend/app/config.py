@@ -9,16 +9,15 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     database_url: str = "postgresql+psycopg://echo:echo@localhost:5432/echo"
+    mongo_url: str = "mongodb://localhost:27017"
 
-    # Gemini is the provider for extraction, record linking and Ask.
+    # Gemini is the only LLM provider: extraction, record linking and Ask.
     gemini_api_key: str | None = None
     gemini_extraction_model: str = "gemini-3.8-flash"
     gemini_judge_model: str = "gemini-3.5-flash-lite"
-
-    # Retained for the Anthropic adapter in app.llm.client; unused unless an Anthropic SDK is supplied.
-    anthropic_api_key: str | None = None
-    anthropic_sonnet_model: str = "claude-sonnet-5-5"
-    anthropic_haiku_model: str = "claude-haiku-5-5"
+    # Calls per minute per model; 0 disables pacing. Longer quota waits than the maximum are raised.
+    gemini_requests_per_minute: float = 10
+    gemini_max_retry_wait: float = 120
 
     # Secret token -> {"workspace_id": ..., "groups": [...], "admin": bool}. Supplied as JSON in the environment.
     echo_review_tokens: dict[str, dict] = Field(default_factory=dict)
