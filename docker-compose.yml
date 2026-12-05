@@ -47,6 +47,7 @@ services:
       LLM_CACHE_DIR: /cache/llm
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
+      ECHO_REVIEW_ORIGIN: ${ECHO_REVIEW_ORIGIN:-http://${PUBLIC_HOST:-localhost}:3000}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
@@ -97,8 +98,10 @@ services:
     build:
       context: .
       dockerfile: infra/Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://${PUBLIC_HOST:-localhost}:8000}
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://${PUBLIC_HOST:-localhost}:8000}
     ports:
       - "3000:3000"
     depends_on:
