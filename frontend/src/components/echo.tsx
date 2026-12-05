@@ -158,19 +158,25 @@ function SourceModal({ cite, asOf, onClose }: { cite: Citation; asOf?: string | 
 }
 
 /** A citation: source-type icon, title, date, author and the verified quote. Click to open the span in context. */
+const isGitHub = (cite: Citation) => /^https:\/\/github\.com\//.test(cite.url ?? "");
+
 export function Cite({ cite, asOf }: { cite: Citation; asOf?: string | null }) {
   const [open, setOpen] = useState(false);
+  const github = isGitHub(cite);
+  const type = github ? "GitHub issue" : sourceType(cite.file);
   const quote = cite.quote.length > 320 ? `${cite.quote.slice(0, 320)}…` : cite.quote;
   return <>
     <button type="button" className="cite" onClick={() => setOpen(true)}
             title="Open the source with this quote highlighted">
       <span className="cite-head">
-        <span className="source-icon" title={sourceType(cite.file)}><Icon name={sourceIcon(cite.file)} size={16} /></span>
+        <span className="source-icon" title={type}><Icon name={github ? "github" : sourceIcon(cite.file)} size={16} /></span>
         <span className="cite-title">{sourceTitle(cite)}</span>
-        <span className="cite-meta">{sourceType(cite.file)} · {shortDate(cite.date)}{cite.speaker ? ` · ${person(cite.speaker)}` : ""}</span>
+        <span className="cite-meta">{type} · {shortDate(cite.date)}{cite.speaker ? ` · ${person(cite.speaker)}` : ""}</span>
       </span>
       <span className="cite-quote"><mark>{quote}</mark></span>
     </button>
+    {github && <a className="cite-link" href={cite.url!} target="_blank" rel="noreferrer">
+      Open issue on GitHub <Icon name="external" size={12} /></a>}
     {open && <SourceModal cite={cite} asOf={asOf} onClose={() => setOpen(false)} />}
   </>;
 }

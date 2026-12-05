@@ -2,6 +2,7 @@
 
 import { FormEvent, useState, useEffect } from "react";
 import "./sources.css";
+import { GitHubCard } from "./github-card";
 import { Cite, ErrorNote, Loading, NeedsWorkspace, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -125,6 +126,7 @@ export default function SourcesPage() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {status && <p role="status">{status}</p>}
       {listing && <>
+        <GitHubCard token={token} />
         <section className="source-panel" aria-labelledby="map-heading">
           <h2 id="map-heading">MongoDB field mapping</h2>
           <div className="source-row">

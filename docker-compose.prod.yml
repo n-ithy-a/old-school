@@ -52,6 +52,8 @@ services:
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      GITHUB_SYNC_MINUTES: ${GITHUB_SYNC_MINUTES:-5}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
     volumes:
       - ./backend/.cache:/cache
@@ -83,6 +85,20 @@ services:
       backend:
         condition: service_healthy
       mongo:
+        condition: service_healthy
+    mem_limit: 768m
+
+  github-sync:
+    # Follows GITHUB_REPO: incremental issue sync every GITHUB_SYNC_MINUTES; idles until repo and token are set.
+    image: old-school-backend
+    restart: always
+    environment:
+      <<: *backend_env
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["python", "-m", "app.jobs.github_sync"]
+    depends_on:
+      backend:
         condition: service_healthy
     mem_limit: 768m
 

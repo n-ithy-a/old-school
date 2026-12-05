@@ -463,3 +463,8 @@ details > summary:hover { color: var(--text); }
   background: var(--surface); text-decoration: none; color: var(--muted);
 }
 .section-nav a:hover { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
+
+.cite-link { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 8px 4px; font-size: 0.8rem; }
+.github-card .github-stats { display: flex; flex-wrap: wrap; gap: 16px; margin: 8px 0 12px; }
+.github-card .github-stats div { display: flex; flex-direction: column; }
+.github-card .github-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }

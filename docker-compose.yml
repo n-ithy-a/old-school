@@ -50,6 +50,8 @@ services:
       ECHO_REVIEW_ORIGIN: ${ECHO_REVIEW_ORIGIN:-http://${PUBLIC_HOST:-localhost}:3000}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      GITHUB_SYNC_MINUTES: ${GITHUB_SYNC_MINUTES:-5}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
     volumes:
       - ./backend/.cache:/cache
@@ -73,6 +75,8 @@ services:
       LLM_CACHE_DIR: /cache/llm
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      GITHUB_SYNC_MINUTES: ${GITHUB_SYNC_MINUTES:-5}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
     volumes:
       - ./backend/.cache:/cache
@@ -83,6 +87,17 @@ services:
         condition: service_started
       mongo:
         condition: service_healthy
+  github-sync:
+    # Follows GITHUB_REPO: incremental issue sync every GITHUB_SYNC_MINUTES; idles until repo and token are set.
+    image: old-school-backend
+    environment: *worker_env
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["python", "-m", "app.jobs.github_sync"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
   github-worker:
     # Posts verified past fixes on new GitHub issues. Idles until GITHUB_TOKEN and GITHUB_ANALOGY_REPOS are set.
     image: old-school-backend

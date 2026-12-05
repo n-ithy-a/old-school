@@ -18,6 +18,7 @@ const PATHS: Record<string, React.ReactNode> = {
   ticket: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="8.5" r="1.5" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></>,
   github: <><circle cx="6" cy="5" r="2" /><circle cx="6" cy="19" r="2" /><circle cx="18" cy="7" r="2" /><path d="M6 7v10M18 9c0 4-6 4-11.5 8.5" /></>,
+  external: <><path d="M14 4h6v6M20 4l-9 9" /><path d="M18 14v6H4V6h6" /></>,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   chevron: <path d="M7 10l5 5 5-5" />,
   plus: <path d="M12 5v14M5 12h14" />,
