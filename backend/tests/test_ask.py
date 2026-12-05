@@ -15,6 +15,7 @@ from app.db.evidence import Span
 from app.db.graph import Edge, Node, NodeSource
 from app.db.models import Base, Workspace
 from app.db.session import get_db
+from app.engines.answer import AskRequest, answer
 from app.ingest.service import WorkspaceEvidence
 from app.main import app
 from app.retrieval.hybrid import WorkspaceRetrieval
@@ -95,6 +96,37 @@ def test_semantic_retrieval_finds_evidence_with_no_matching_words(sessions):
         session.flush()
         results = WorkspaceRetrieval(session, "a", set()).retrieve("Sufficient throughput", Embedder())
         assert [item.text for item in results] == [RELATED]
+
+
+def test_ask_retries_a_paraphrased_question_with_search_terms(sessions):
+    asks = []
+    question = "Can it handle that workload?"
+
+    class Model:
+        settings = SimpleNamespace(gemini_judge_model="judge")
+
+        def structured(self, *, task, prompt, **kwargs):
+            asks.append(task)
+            data = json.loads(prompt)
+            if task == "expand_ask_search":
+                assert data["question"] == question
+                return {"query": "existing operating capacity demand"}
+            if task == "draft_answer":
+                assert data["standalone_question"] == question
+                evidence, = data["evidence"]
+                assert evidence["text"] == RELATED
+                return {"claims": [{"text": RELATED,
+                                    "citations": [{"span_id": evidence["span_id"], "quote": RELATED}]}]}
+            assert task == "verify_answer"
+            return {"verdicts": [{"claim_id": 0, "supported": True}]}
+
+    with sessions() as session:
+        retrieval = WorkspaceRetrieval(session, "a", set(), utc(3))
+        assert retrieval.retrieve(question, None) == []
+        response = answer(AskRequest(question=question, as_of=utc(3)), retrieval, Model(), None)
+    assert asks == ["expand_ask_search", "draft_answer", "verify_answer"]
+    assert not response["abstained"]
+    assert response["claims"][0]["citations"][0]["quote"] == RELATED
 
 
 def test_ask_filters_claims_and_scopes_sources_through_http(sessions, monkeypatch):

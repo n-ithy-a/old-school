@@ -121,6 +121,13 @@ class WorkspaceRetrieval:
         return {span.id: evidence for span, artifact in self.session.execute(self._statement().where(Span.id.in_(span_ids)))
                 if (evidence := self._evidence(span, artifact)) is not None}
 
+    def has_evidence(self) -> bool:
+        statement = self._statement()
+        if self.postgres:
+            return bool(self.session.scalar(select(statement.exists())))
+        return any(self._evidence(span, artifact) is not None
+                   for span, artifact in self.session.execute(statement))
+
     def _glossary_query(self, query: str) -> str:
         # Historical questions avoid glossary labels approved after the evidence date.
         if self.as_of is not None:

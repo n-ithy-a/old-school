@@ -121,14 +121,24 @@ def test_extract_review_and_scope_versions(sessions, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_uncited_output_rolls_back_and_corrections_remove_stale_nodes(sessions):
+def test_uncited_output_is_filtered_and_corrections_remove_stale_nodes(sessions):
     seed(sessions, "a", artifact("first", 1, "Renew for a year."))
-    with pytest.raises(ValueError, match="quoted it inaccurately"):
-        run_workspace(sessions, "a", StubModel(bad_quote=True), None)
+
+    class MixedCitationModel(StubModel):
+        def structured(self, *, task, prompt, workspace_id, **options):
+            result = super().structured(task=task, prompt=prompt, workspace_id=workspace_id, **options)
+            span = json.loads(prompt)["spans"][0]
+            result["events"] = [{"ref": "renewal", "title": "Renewal discussed", "type": "renewal",
+                                 "description": "Renew for a year.",
+                                 "citations": [{"span_id": span["id"], "quote": span["text"]}]}]
+            return result
+
+    run_workspace(sessions, "a", MixedCitationModel(bad_quote=True), None)
     with sessions() as session:
-        assert session.scalar(select(func.count()).select_from(ExtractionRun)) == 0
-        assert session.scalar(select(func.count()).select_from(Node)) == 0
-    run_workspace(sessions, "a", StubModel(), None)
+        run = session.scalars(select(ExtractionRun)).one()
+        assert run.output["discarded_items"] == 1
+        assert session.scalars(select(Node.kind)).all() == ["event"]
+        assert session.scalars(select(NodeSource.quote)).all() == ["Renew for a year."]
     seed(sessions, "a", artifact("first", 1, "Correction: renew for a month."))
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(Node)) == 0

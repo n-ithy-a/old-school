@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections import Counter
 from collections.abc import Callable
 from difflib import SequenceMatcher
 from math import sqrt
@@ -84,6 +85,7 @@ class Extractor:
         acl = artifact.metadata_json["acl"]
         glossary = self._glossary(acl)
         batches = []
+        discarded_items = 0
         for spans in _batches(rows):
             payload = {"title": artifact.metadata_json["title"], "type": artifact.metadata_json["type"],
                        "approved_glossary": glossary, "spans": spans}
@@ -91,14 +93,15 @@ class Extractor:
                                             prompt=json.dumps(payload, ensure_ascii=False), schema=EXTRACT_SCHEMA,
                                             max_tokens=8192)
             batch = Extraction.model_validate(output)
-            self._validate(batch, {span["id"]: span["text"] for span in spans})
+            discarded_items += self._keep_sourced(batch, {span["id"]: span["text"] for span in spans})
             batches.append(batch)
         for batch in batches:
             self._apply(artifact, batch, acl)
         if existing is None:
             existing = ExtractionRun(workspace_id=self.workspace_id, artifact_id=artifact_id, cache_key=key)
             self.session.add(existing)
-        existing.output = {"batches": [batch.model_dump(mode="json") for batch in batches]}
+        existing.output = {"batches": [batch.model_dump(mode="json") for batch in batches],
+                           "discarded_items": discarded_items}
         existing.applied = True
         self.session.flush()
         return "extracted"
@@ -111,25 +114,32 @@ class Extractor:
                 for entry, artifact in self.session.execute(statement) if artifact.metadata_json["acl"] == acl][:100]
 
     @staticmethod
-    def _validate(batch: Extraction, spans: dict[str, str]) -> None:
-        records = [record for group in RECORD_TYPES for record in getattr(batch, group)]
-        refs = [record.ref for record in records]
-        if len(refs) != len(set(refs)):
-            raise ValueError("Extraction returned duplicate record references")
+    def _keep_sourced(batch: Extraction, spans: dict[str, str]) -> int:
+        refs = Counter(record.ref for group in RECORD_TYPES for record in getattr(batch, group))
+
+        def exact(record):
+            return all(citation.span_id in spans and citation.quote in spans[citation.span_id]
+                       for citation in record.citations)
+
+        discarded = 0
+        for group in RECORD_TYPES:
+            original = getattr(batch, group)
+            valid = [record for record in original if refs[record.ref] == 1 and exact(record)]
+            setattr(batch, group, valid)
+            discarded += len(original) - len(valid)
         decision_refs = {record.ref for record in batch.decisions}
         assumption_refs = {record.ref for record in batch.assumptions}
-        for record in records + batch.glossary:
-            for citation in record.citations:
-                if citation.span_id not in spans or citation.quote not in spans[citation.span_id]:
-                    raise ValueError("Extraction referred to evidence outside its batch or quoted it inaccurately")
-            if isinstance(record, Assumption) and (
-                not set(record.decision_refs) <= decision_refs
-                or not set(record.depends_on_refs) <= assumption_refs - {record.ref}
-            ):
-                raise ValueError("Extraction returned an invalid graph reference")
-        for term in batch.glossary:
-            if not any(term.term.casefold() in citation.quote.casefold() for citation in term.citations):
-                raise ValueError("Glossary term does not appear in its citations")
+        for assumption in batch.assumptions:
+            assumption.decision_refs = [ref for ref in assumption.decision_refs if ref in decision_refs]
+            assumption.depends_on_refs = [
+                ref for ref in assumption.depends_on_refs if ref in assumption_refs and ref != assumption.ref
+            ]
+        terms = [term for term in batch.glossary if exact(term) and any(
+            term.term.casefold() in citation.quote.casefold() for citation in term.citations
+        )]
+        discarded += len(batch.glossary) - len(terms)
+        batch.glossary = terms
+        return discarded
 
     def _apply(self, artifact: Artifact, batch: Extraction, acl: dict) -> None:
         records = [(kind, record) for group, kind in RECORD_TYPES.items() for record in getattr(batch, group)]
