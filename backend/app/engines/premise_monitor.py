@@ -290,7 +290,7 @@ class PremiseMonitor:
             elif check.verdict == "FULFILLED":
                 fulfilled.add(check.node_id)
         for _, check in decisive.values():
-            if check.verdict in ADVERSE and self.current[check.node_id].body.get("criticality") == "load_bearing":
+            if check.verdict in ADVERSE:  # any challenged or broken assumption puts its decisions At Risk
                 self._cascade(active, check, graph, edge_ids)
 
         for node in self.current.values():

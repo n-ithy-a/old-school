@@ -49,6 +49,8 @@ def build(who: Viewer, session: Session, as_of: str | None) -> dict:
     cutoff = _cutoff(as_of)
     graph = records(who, session)
     latest = {entity["versions"][0]["id"]: entity["versions"][0] for entity in graph["records"]}
+    # A decision is shown as originally made (its oldest version); later versions (e.g. a renewal) share its history.
+    original = {entity["versions"][0]["id"]: entity["versions"][-1] for entity in graph["records"]}
     entity_of = {version["id"]: entity["versions"][0]["id"] for entity in graph["records"]
                  for version in entity["versions"]}
 
@@ -92,9 +94,10 @@ def build(who: Viewer, session: Session, as_of: str | None) -> dict:
                                "path": [entity_of.get(key) for key in row.node_ids if entity_of.get(key)]}
 
     decisions = []
-    for head, item in latest.items():
-        if item["kind"] != "decision":
+    for head, current in latest.items():
+        if current["kind"] != "decision":
             continue
+        item = original[head] if original[head]["kind"] == "decision" else current
         made = first_date(item)
         if cutoff and made and made > cutoff:
             continue  # the decision did not exist yet
@@ -115,9 +118,7 @@ def build(who: Viewer, session: Session, as_of: str | None) -> dict:
             assumptions.append({"id": key, "title": assumption["title"], "statement": body.get("statement"),
                                 "criticality": body.get("criticality"), "status": status,
                                 "citations": assumption["citations"], "evidence": seen})
-        load_bearing = [a for a in assumptions if a["status"] != "holding"
-                        and (a["criticality"] in {"load_bearing", None} or a["status"] == "broken")]
-        at_risk = bool(load_bearing)
+        at_risk = any(a["status"] != "holding" for a in assumptions)
         alert = alert_for.get(head)
         if alert and not at_risk and not cutoff:
             at_risk = True  # a cascade through a dependent assumption
@@ -127,7 +128,9 @@ def build(who: Viewer, session: Session, as_of: str | None) -> dict:
             "id": head, "version_ids": [key for key, value in entity_of.items() if value == head],
             "title": item["title"], "statement": item["body"].get("statement"),
             "decided_by": item["body"].get("decided_by") or [], "decided_at": made,
-            "rationale": item["body"].get("rationale"), "citations": item["citations"],
+            "rationale": item["body"].get("rationale"),
+            "citations": list({(c["span_id"], c["quote"]): c for c in [*item["citations"], *current["citations"]]}.values()),
+            "latest_title": current["title"] if current["id"] != item["id"] else None,
             "status": "At Risk" if at_risk else "Holding", "at_risk": at_risk, "risk_since": risk_since,
             "alert": alert, "assumptions": assumptions, "timeline": timeline,
         })
