@@ -128,11 +128,22 @@ def front_matter(text: str) -> dict[str, str]:
     return values
 
 
+EMPHASIS = re.compile(r"(\*\*|__)(?=\S)(.+?)(?<=\S)\1|(?<![\w`])`([^`\n]+)`(?![\w`])")
+
+
+def markdown_text(text: str) -> str:
+    """Plain text for markdown: drop bold and inline-code markers so quotes match what readers see.
+
+    Span offsets index this extracted text, not the raw file.
+    """
+    return EMPHASIS.sub(lambda match: match.group(2) if match.group(2) is not None else match.group(3), text)
+
+
 def parse_markdown(path: Path, rel: str) -> Parsed:
     text = read_text(path)
     meta = front_matter(text)
     # Blank the front matter rather than removing it so span offsets still index the original file.
-    body = FRONT_MATTER.sub(lambda match: " " * len(match.group()), text, count=1)
+    body = markdown_text(FRONT_MATTER.sub("", text, count=1))
     return Parsed(title=meta.get("title") or first_heading(text) or path.stem.replace("_", " "),
                   spans=paragraphs(body, rel), created_at=timestamp(meta.get("date") or meta.get("created")),
                   author=meta.get("author"), extra={k: v for k, v in meta.items() if k not in {"title", "author"}})

@@ -319,3 +319,14 @@ def test_imported_folder_answers_with_resolvable_citations(dataset, sessions, mo
             assert {workspace for workspace, _, _ in model.calls} == {"w"}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_markdown_spans_drop_emphasis_markers_so_quotes_match(tmp_path):
+    from app.ingest.parse import parse_markdown
+
+    path = tmp_path / "notes.md"
+    path.write_text("---\ntitle: Steering\n---\n## Steering\n- **Replica: approved.** Launch `mid-August`.\n",
+                    encoding="utf-8")
+    parsed = parse_markdown(path, "notes.md")
+    assert parsed.title == "Steering"
+    assert parsed.spans[-1].text == "## Steering\n- Replica: approved. Launch mid-August."
