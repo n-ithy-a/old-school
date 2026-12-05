@@ -24,8 +24,6 @@ Tooling: Docker Compose and GitHub Actions.
 - **FastEmbed** with ONNX Runtime and the `BAAI/bge-small-en-v1.5` model (384 dimensions) computes embeddings
   locally. The weights are downloaded from Hugging Face on first use; no evidence leaves the machine for
   embedding. Installed from `backend/requirements-embeddings.txt`.
-- **Anthropic's Python SDK** remains as an optional adapter in `app/llm/client.py`. Echo does not call it by
-  default and sends no data to Anthropic unless a caller supplies an Anthropic client.
 
 No API key is stored in the repository. Additional libraries, models and APIs must be recorded here as they are
 introduced.

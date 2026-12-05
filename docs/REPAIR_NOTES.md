@@ -51,7 +51,6 @@ rebuilt modules are written to fit them.
 | `gemini_judge_model` | extractor record linking, answer rewrite and verification |
 | `echo_review_tokens` | `api/extraction.py`: mapping of secret token to `{workspace_id, groups, admin}` |
 | `echo_review_origin` | `main.py` CORS origin |
-| `anthropic_api_key` | `tests/test_llm.py` constructs `Settings(anthropic_api_key="test")` |
 
 ## `app.llm.client.LLMClient`
 
@@ -59,9 +58,8 @@ Callers use `structured(workspace_id=..., task=..., system=..., prompt=..., sche
 and read `client.settings.gemini_*`. A missing key must surface as `RuntimeError` (Ask maps it to 503), and
 `google.genai.errors.APIError` must propagate (Ask maps it to 502).
 
-`tests/test_llm.py` still exercises an Anthropic-shaped SDK (`sdk.messages.create`, an ephemeral cache control on
-the system prompt, and no `workspace_id`). To avoid changing that test, the client keeps an Anthropic adapter
-and selects it when given an Anthropic SDK. Gemini is the default provider for everything else.
+Gemini is the only provider. `tests/test_llm.py` covers structured output, usage logging per workspace, rate-limit
+backoff and error handling against a stubbed Gemini SDK, and the offline `FakeLLMClient` used by other tests.
 
 ## Dependencies
 
