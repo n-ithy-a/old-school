@@ -227,13 +227,18 @@ class Extractor:
 
 
 def run_workspace(session_factory: Callable[[], Session], workspace_id: str, client: LLMClient,
-                  embedder: Embedder | None) -> dict[str, int]:
+                  embedder: Embedder | None, since=None, until=None) -> dict[str, int]:
+    """Extract every artifact in date order. `since`/`until` optionally limit the run to a dated slice."""
     from datetime import datetime, timezone
 
     with session_factory() as session:
         if session.get(Workspace, workspace_id) is None:
             raise ValueError("Unknown workspace")
         artifacts = list(session.scalars(select(Artifact).where(Artifact.workspace_id == workspace_id)))
+        if since is not None or until is not None:
+            artifacts = [artifact for artifact in artifacts
+                         if (created := timestamp(artifact.metadata_json.get("created_at"))) is not None
+                         and (since is None or created >= since) and (until is None or created < until)]
         artifact_ids = [artifact.id for artifact in sorted(
             artifacts, key=lambda artifact: (
                 timestamp(artifact.metadata_json.get("created_at")) or datetime.max.replace(tzinfo=timezone.utc),
