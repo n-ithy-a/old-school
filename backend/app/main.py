@@ -1,11 +1,23 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.ask import router as ask_router
+from app.api.extraction import router as extraction_router
+from app.config import get_settings
 from app.db.session import engine
 
 app = FastAPI(title="Echo API", version="0.1.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[get_settings().echo_review_origin],
+    allow_methods=["GET", "PATCH", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+app.include_router(extraction_router)
+app.include_router(ask_router)
 
 
 @app.get("/health")
