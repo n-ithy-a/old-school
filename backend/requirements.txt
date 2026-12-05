@@ -8,6 +8,7 @@ httpx>=0.28,<1
 pgvector>=0.4,<1
 python-docx>=1.1,<2
 pypdf>=6,<7
+jsonschema>=4.23,<5
 
 
 pymongo>=4.10,<5

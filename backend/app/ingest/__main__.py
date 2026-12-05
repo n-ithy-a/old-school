@@ -30,9 +30,11 @@ def main() -> None:
     extract = commands.add_parser("extract", help="Build graph records from imported evidence")
     extract.add_argument("--workspace", required=True)
     extract.add_argument("--no-embeddings", action="store_true")
+    extract.add_argument("--artifact", action="append", default=[], help="Limit extraction to an artifact ID/native ID; repeat as needed")
     repair = commands.add_parser("repair", help="Re-extract pending evidence and recompute premise checks")
     repair.add_argument("--workspace", required=True)
     repair.add_argument("--no-embeddings", action="store_true")
+    repair.add_argument("--artifact", action="append", default=[], help="Limit re-extraction to an artifact ID/native ID; repeat as needed")
     check = commands.add_parser("monitor", help="Check newer evidence for changes to existing premises")
     check.add_argument("--workspace", required=True)
     check.add_argument("--artifact", help="Limit scanning to one imported artifact ID or native ID")
@@ -54,7 +56,8 @@ def main() -> None:
         client = LLMClient(SessionLocal)
         if not client.settings.llm_api_key:
             parser.error("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for extraction")
-        result = run_workspace(SessionLocal, args.workspace, client, None if args.no_embeddings else FastEmbedder())
+        result = run_workspace(SessionLocal, args.workspace, client,
+                               None if args.no_embeddings else FastEmbedder(), selectors=args.artifact)
         if args.command == "repair":
             result["monitor"] = monitor(SessionLocal, args.workspace, client)
         print(json.dumps(result))

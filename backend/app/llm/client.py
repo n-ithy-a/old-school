@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx
+from jsonschema import ValidationError as JsonSchemaValidationError, validate as validate_json
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -156,21 +157,26 @@ class LLMClient:
             text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
         try:
             result = _first_json(text)
-        except (json.JSONDecodeError, ValueError):
+            if self.provider == "groq":
+                validate_json(instance=result, schema=schema)
+        except (ValueError, JsonSchemaValidationError) as first_error:
             if self.provider != "groq":
                 raise
             from app.llm.groq import chat_json
 
-            repair_system = (f"{system_text}\n\nThe previous response was not valid JSON. Return exactly one corrected "
-                            f"JSON object matching this schema, with no prose:\n{json.dumps(schema, separators=(',', ':'))}")
-            repair_prompt = json.dumps({"task": task, "requested_input": prompt, "invalid_response": text},
-                                       ensure_ascii=False)
-            text, usage = chat_json(
+            repair_system = (f"{system_text}\n\nThe previous response failed JSON parsing or schema validation. "
+                            f"Correct it once. Return exactly one JSON object matching this schema, with no prose:\n"
+                            f"{json.dumps(schema, separators=(',', ':'))}")
+            repair_prompt = json.dumps({"task": task, "requested_input": prompt, "validation_error": str(first_error),
+                                        "invalid_response": text}, ensure_ascii=False)
+            text, repair_usage = chat_json(
                 self.http, api_key, selected_model, repair_system, repair_prompt, schema, f"{task}_repair",
                 max_tokens, max_wait=float(self.settings.groq_max_throttle_wait), error_type=LLMProviderError,
                 retries=self.retries,
             )
+            usage = tuple((usage or (0, 0, 0))[i] + (repair_usage or (0, 0, 0))[i] for i in range(3))
             result = _first_json(text)
+            validate_json(instance=result, schema=schema)
         if not isinstance(result, dict):
             raise ValueError("The model returned JSON that was not an object")
         # The cache key names the model that actually answered: a fallback answer never stands in for the main model.

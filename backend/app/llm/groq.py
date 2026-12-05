@@ -165,6 +165,7 @@ def chat_json(http: httpx.Client, api_key: str, model: str, system: str, prompt:
 def _pace(model: str, needed: float, max_wait: float, error_type) -> None:
     """Reserve current-window requests/tokens, waiting briefly when known limits would be exceeded."""
     wait = 0.0
+    reason = ""
     with _LOCK:
         bucket = _BUCKETS.get(model)
         if not bucket:
@@ -173,6 +174,10 @@ def _pace(model: str, needed: float, max_wait: float, error_type) -> None:
         token_wait = max(0, bucket["token_reset_at"] - now) if bucket["token_remaining"] < needed else 0
         request_wait = max(0, bucket["request_reset_at"] - now) if bucket["request_remaining"] < 1 else 0
         wait = max(token_wait, request_wait)
+        if token_wait:
+            reason = f"tokens reset in {token_wait:.1f}s"
+        if request_wait:
+            reason = f"requests reset in {request_wait:.1f}s"
         if wait <= max_wait:
             if token_wait:
                 bucket["token_remaining"] = bucket["token_limit"]
@@ -183,8 +188,9 @@ def _pace(model: str, needed: float, max_wait: float, error_type) -> None:
             bucket["token_remaining"] = max(0, bucket["token_remaining"] - needed)
             bucket["request_remaining"] = max(0, bucket["request_remaining"] - 1)
     if wait > max_wait:
-        _set_status("throttled", model, f"Per-minute limit; retry after {wait:.1f}s")
-        raise error_type(429, throttled=True, detail="Per-minute rate limit")
+        detail = f"Per-minute rate limit ({reason}; max wait {max_wait:.0f}s)"
+        _set_status("throttled", model, detail)
+        raise error_type(429, throttled=True, detail=detail)
     if wait:
         time.sleep(wait + 0.2)
 
@@ -234,9 +240,11 @@ def check(api_key: str | None, base_url: str, models: list[str], http: httpx.Cli
         try:
             probe = client.post("chat/completions", headers={"Authorization": f"Bearer {api_key}"}, json={
                 "model": model,
-                "messages": [{"role": "user", "content": "Return exactly {\"ok\":true}."}],
-                "max_completion_tokens": 16,
+                "messages": [{"role": "system", "content": "Return JSON only."},
+                             {"role": "user", "content": "Return exactly this JSON object: {\"ok\":true}."}],
+                "max_completion_tokens": 128,
                 "response_format": {"type": "json_object"},
+                **({"reasoning_effort": "low"} if "gpt-oss" in model else {}),
             })
         except httpx.HTTPError as error:
             _set_status("offline", model, type(error).__name__)
@@ -259,5 +267,6 @@ def check(api_key: str | None, base_url: str, models: list[str], http: httpx.Cli
             _set_status("error", model, f"HTTP {probe.status_code}")
     result["limits"] = status_snapshot()["limits"]
     if result["state"] in {"unknown", "invalid", "offline"} and result["key"] == "ok":
-        result["state"] = status_snapshot()["state"]
+        final = status_snapshot()
+        result["state"], result["detail"] = final["state"], final["detail"]
     return result

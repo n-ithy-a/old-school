@@ -244,19 +244,29 @@ class Extractor:
 
 
 def run_workspace(session_factory: Callable[[], Session], workspace_id: str, client: LLMClient,
-                  embedder: Embedder | None) -> dict[str, int]:
+                  embedder: Embedder | None, selectors: list[str] | None = None) -> dict[str, int]:
     from datetime import datetime, timezone
 
     with session_factory() as session:
         if session.get(Workspace, workspace_id) is None:
             raise ValueError("Unknown workspace")
-        artifacts = list(session.scalars(select(Artifact).where(Artifact.workspace_id == workspace_id)))
+        rows = list(session.scalars(select(Artifact).where(Artifact.workspace_id == workspace_id)))
         artifact_ids = [artifact.id for artifact in sorted(
-            artifacts, key=lambda artifact: (
+            rows, key=lambda artifact: (
                 timestamp(artifact.metadata_json.get("created_at")) or datetime.max.replace(tzinfo=timezone.utc),
                 artifact.id,
             ),
         )]
+        if selectors:
+            requested = set(selectors)
+            selected = [artifact for artifact in rows if artifact.id in requested
+                        or artifact.metadata_json.get("native_id") in requested
+                        or artifact.metadata_json.get("manifest_id") in requested]
+            matched = {item.id for item in selected}
+            missing = requested - matched
+            if missing:
+                raise ValueError(f"Artifact selector did not match this workspace: {', '.join(sorted(missing))}")
+            artifact_ids = [key for key in artifact_ids if key in matched]
     import logging
 
     from app.llm.client import LLMProviderError
