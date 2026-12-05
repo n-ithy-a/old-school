@@ -1,0 +1,26 @@
+.sources { padding-bottom: 4rem; }
+.sources-home { color: inherit; font-size: 1.45rem; font-weight: 700; text-decoration: none; }
+.sources-heading { margin: 3rem 0 2rem; }
+.sources-heading h1 { font-size: clamp(2.5rem, 6vw, 4rem); margin: 0 0 .7rem; }
+.sources p, .source-counts { color: #a8b7cf; line-height: 1.55; }
+.sources section { margin-bottom: 2rem; }
+.source-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
+.source-row > :first-child { flex: 1 1 18rem; min-width: 0; }
+.sources label { display: grid; gap: .5rem; font-size: .91rem; }
+.sources input, .sources button, .sources textarea { min-height: 2.5rem; border: 1px solid #536989; border-radius: 6px; color: #eef3fc; background: #0d1320; font: inherit; padding: .55rem .75rem; }
+.sources textarea { font-family: ui-monospace, monospace; resize: vertical; }
+.sources button { background: #69ddc1; color: #0d1320; font-weight: 700; border-color: transparent; cursor: pointer; }
+.sources button:disabled { opacity: .55; cursor: default; }
+.source-panel { margin: 1rem 0; border: 1px solid #2a3a54; border-radius: 12px; background: #162137; padding: 1.1rem; overflow-wrap: anywhere; }
+.source-panel form, .source-panel details { margin-top: 1rem; }
+.source-panel form button { margin-top: .7rem; }
+.source-panel h2, .source-panel h3, .source-panel .source-row p { margin-top: 0; }
+.source-panel .source-row h3 { margin-bottom: .4rem; }
+.source-panel .source-row p { margin-bottom: 0; }
+.source-preview { border-top: 1px solid #536989; margin-top: 1rem; }
+.source-preview .source-row > :first-child { flex: none; }
+.sources .source-delete { background: #ffb2ac; }
+.sources .source-error { color: #ffb2ac; }
+
+.sources .source-opt-in { display: flex; align-items: center; margin-top: .7rem; }
+.sources .source-opt-in input { min-height: 0; }

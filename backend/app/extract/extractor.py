@@ -209,16 +209,23 @@ class Extractor:
                 if linked is None:
                     raise ValueError("Link judge selected a record outside its candidate set")
         if linked is not None and verdict == "same":
-            return linked
-        node = Node(workspace_id=self.workspace_id, id=str(uuid4()),
-                    entity_id=linked.entity_id if linked else str(uuid4()), version=linked.version + 1 if linked else 1,
-                    kind=kind, title=record.title, body=body, acl=acl, embedding=embedding)
-        self.session.add(node)
-        self.session.flush()
+            node = linked
+            cited = set(self.session.execute(select(NodeSource.span_id, NodeSource.quote).where(
+                NodeSource.workspace_id == self.workspace_id, NodeSource.node_id == node.id,
+            )).all())
+        else:
+            node = Node(workspace_id=self.workspace_id, id=str(uuid4()),
+                        entity_id=linked.entity_id if linked else str(uuid4()),
+                        version=linked.version + 1 if linked else 1, kind=kind, title=record.title,
+                        body=body, acl=acl, embedding=embedding)
+            self.session.add(node)
+            self.session.flush()
+            cited = set()
         role = "implied" if isinstance(record, Assumption) and not record.stated_explicitly else "stated"
         for span_id, quote in dict.fromkeys((item.span_id, item.quote) for item in record.citations):
-            self.session.add(NodeSource(workspace_id=self.workspace_id, node_id=node.id, span_id=span_id,
-                                        quote=quote, role=role))
+            if (span_id, quote) not in cited:
+                self.session.add(NodeSource(workspace_id=self.workspace_id, node_id=node.id, span_id=span_id,
+                                            quote=quote, role=role))
         self.session.flush()
         return node
 

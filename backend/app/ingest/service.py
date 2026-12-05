@@ -3,17 +3,15 @@ import json
 from dataclasses import dataclass
 from uuid import NAMESPACE_URL, uuid5
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.connectors.base import CanonicalArtifact, CanonicalSpan
-from app.db.analogy import AnalogyFeedback, AnalogySuggestion
 from app.db.evidence import Artifact, Person, Source, Span
-from app.db.graph import Edge, ExtractionRun, GlossaryEntry, Node, NodeSource
 from app.db.models import Workspace
-from app.db.monitor import MonitorAlert, PremiseCheck
 from app.ingest.embeddings import Embedder
 from app.ingest.identity import identities
+from app.ingest.provenance import plan
 
 
 def stable_id(*parts: str) -> str:
@@ -35,6 +33,12 @@ class WorkspaceEvidence:
     def list_artifacts(self) -> list[Artifact]:
         return list(self.session.scalars(select(Artifact).where(Artifact.workspace_id == self.workspace_id)))
 
+    def lock(self):
+        workspace = self.session.scalar(select(Workspace).where(Workspace.id == self.workspace_id)
+                                        .with_for_update(key_share=True))
+        if workspace is None:
+            raise ValueError("unknown workspace")
+
     def write(
         self,
         *,
@@ -43,20 +47,21 @@ class WorkspaceEvidence:
         embedder: Embedder | None,
         directory: list[dict],
         exclude: tuple[str, ...] = (),
+        source_kind: str = "folder",
     ) -> ImportStats:
-        # Lock this workspace so repeated or concurrent syncs cannot overwrite each other.
-        workspace = self.session.scalar(
-            select(Workspace).where(Workspace.id == self.workspace_id).with_for_update()
-        )
-        if workspace is None:
-            raise ValueError("unknown workspace")
-        source_id = stable_id(self.workspace_id, "folder", location)
+        self.lock()
+        source_id = stable_id(self.workspace_id, source_kind, location)
         source = self.session.get(Source, (self.workspace_id, source_id))
         if source is None:
-            source = Source(workspace_id=self.workspace_id, id=source_id, kind="folder", location=location)
+            if source_kind != "folder":
+                raise ValueError("approve the source before importing")
+            source = Source(workspace_id=self.workspace_id, id=source_id, kind=source_kind, location=location)
             self.session.add(source)
-        source.config = {"exclude": list(exclude)}
+        if source_kind == "folder":
+            source.config = {**source.config, "exclude": list(exclude)} if source.config else {"exclude": list(exclude)}
         self.session.flush()
+        suppressed = set(source.config.get("suppressed", []))
+        artifacts = [artifact for artifact in artifacts if self.artifact_id(source_id, artifact) not in suppressed]
 
         stats = ImportStats()
         for artifact in artifacts:
@@ -75,9 +80,24 @@ class WorkspaceEvidence:
                 person.handles = sorted(set(person.handles).union(handles))
         return stats
 
+    @staticmethod
+    def artifact_id(source_id, artifact):
+        return stable_id(source_id, artifact.source_system, artifact.manifest_id or artifact.native_id)
+
+    def delete(self, artifact: Artifact, *, suppress=False):
+        impact = plan(self.session, self.workspace_id, artifact.id)
+        impact.invalidate(self.session, self.workspace_id)
+        self.session.execute(delete(Span).where(Span.workspace_id == self.workspace_id, Span.artifact_id == artifact.id))
+        source = self.session.get(Source, (self.workspace_id, artifact.source_id))
+        if suppress:
+            source.config = {**source.config, "suppressed": sorted(set(source.config.get("suppressed", [])) | {artifact.id})}
+        self.session.delete(artifact)
+        self.session.flush()
+        return impact.counts()
+
     def _write_artifact(self, source_id: str, artifact: CanonicalArtifact, embedder: Embedder | None,
                         stats: ImportStats) -> None:
-        artifact_id = stable_id(source_id, artifact.source_system, artifact.manifest_id or artifact.native_id)
+        artifact_id = self.artifact_id(source_id, artifact)
         digest = hashlib.sha256(artifact.model_dump_json().encode()).hexdigest()
         current = self.session.get(Artifact, (self.workspace_id, artifact_id))
         existing = list(self.session.scalars(select(Span).where(
@@ -89,7 +109,7 @@ class WorkspaceEvidence:
             stats.unchanged += 1
             return
         if current and current.content_hash != digest:
-            self._invalidate_artifact(artifact_id, {span.id for span in existing})
+            plan(self.session, self.workspace_id, artifact_id).invalidate(self.session, self.workspace_id)
         metadata = artifact.model_dump(mode="json", exclude={"spans"})
         if current is None:
             current = Artifact(workspace_id=self.workspace_id, id=artifact_id, source_id=source_id)
@@ -120,39 +140,3 @@ class WorkspaceEvidence:
         old_ids = previous.keys() - incoming.keys()
         if old_ids:
             self.session.execute(delete(Span).where(Span.workspace_id == self.workspace_id, Span.id.in_(old_ids)))
-
-    def _invalidate_artifact(self, artifact_id: str, span_ids: set[str]) -> None:
-        ws = self.workspace_id
-        for model in (ExtractionRun, GlossaryEntry):
-            self.session.execute(delete(model).where(model.workspace_id == ws, model.artifact_id == artifact_id))
-        if not span_ids:
-            return
-        nodes = set(self.session.scalars(select(NodeSource.node_id).where(
-            NodeSource.workspace_id == ws, NodeSource.span_id.in_(span_ids),
-        )))
-        suggestions = set(self.session.scalars(select(AnalogySuggestion.id).where(
-            AnalogySuggestion.workspace_id == ws, AnalogySuggestion.node_id.in_(nodes),
-        )))
-        self.session.execute(delete(AnalogyFeedback).where(
-            AnalogyFeedback.workspace_id == ws, AnalogyFeedback.suggestion_id.in_(suggestions),
-        ))
-        self.session.execute(delete(AnalogySuggestion).where(
-            AnalogySuggestion.workspace_id == ws, AnalogySuggestion.id.in_(suggestions),
-        ))
-        check_scope = or_(PremiseCheck.span_id.in_(span_ids), PremiseCheck.node_id.in_(nodes))
-        checks = set(self.session.scalars(select(PremiseCheck.id).where(
-            PremiseCheck.workspace_id == ws, check_scope,
-        )))
-        invalid_alerts = [row.id for row in self.session.scalars(select(MonitorAlert).where(
-            MonitorAlert.workspace_id == ws,
-        )) if row.check_id in checks or nodes.intersection(row.node_ids) or span_ids.intersection(row.span_ids)]
-        self.session.execute(delete(MonitorAlert).where(MonitorAlert.workspace_id == ws, MonitorAlert.id.in_(invalid_alerts)))
-        self.session.execute(delete(PremiseCheck).where(PremiseCheck.workspace_id == ws, check_scope))
-        edges = self.session.scalars(select(Edge).where(Edge.workspace_id == ws))
-        edge_ids = [edge.id for edge in edges if span_ids.intersection(edge.evidence_span_ids)]
-        self.session.execute(delete(Edge).where(
-            Edge.workspace_id == ws,
-            or_(Edge.id.in_(edge_ids), Edge.src_node_id.in_(nodes), Edge.dst_node_id.in_(nodes)),
-        ))
-        self.session.execute(delete(NodeSource).where(NodeSource.workspace_id == ws, NodeSource.node_id.in_(nodes)))
-        self.session.execute(delete(Node).where(Node.workspace_id == ws, Node.id.in_(nodes)))

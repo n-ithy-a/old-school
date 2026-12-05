@@ -28,6 +28,9 @@ def main() -> None:
     extract = commands.add_parser("extract", help="Build graph records from imported evidence")
     extract.add_argument("--workspace", required=True)
     extract.add_argument("--no-embeddings", action="store_true")
+    repair = commands.add_parser("repair", help="Re-extract pending evidence and recompute premise checks")
+    repair.add_argument("--workspace", required=True)
+    repair.add_argument("--no-embeddings", action="store_true")
     check = commands.add_parser("monitor", help="Check newer evidence for changes to existing premises")
     check.add_argument("--workspace", required=True)
     check.add_argument("--artifact", help="Limit scanning to one imported artifact ID or native ID")
@@ -45,11 +48,13 @@ def main() -> None:
                                      max_calls=args.max_batches)))
             return
 
-    if args.command == "extract":
+    if args.command in {"extract", "repair"}:
         client = LLMClient(SessionLocal)
         if not client.settings.xai_api_key:
             parser.error("XAI_API_KEY is required for extraction")
         result = run_workspace(SessionLocal, args.workspace, client, None if args.no_embeddings else FastEmbedder())
+        if args.command == "repair":
+            result["monitor"] = monitor(SessionLocal, args.workspace, client)
         print(json.dumps(result))
         return
 

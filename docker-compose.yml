@@ -16,10 +16,21 @@ services:
       retries: 10
   mongo:
     image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:${ECHO_MONGO_PORT:-27018}:27017"
     volumes:
       - echo_mongo:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'try { rs.status() } catch (e) { if (e.codeName !== "NotYetInitialized") throw e; rs.initiate({_id:"rs0", members:[{_id:0, host:"mongo:27017"}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 15
   backend:
     build:
       context: .
@@ -31,6 +42,7 @@ services:
       XAI_EXTRACTION_MODEL: ${XAI_EXTRACTION_MODEL:-grok-4.3}
       XAI_JUDGE_MODEL: ${XAI_JUDGE_MODEL:-grok-4.3}
       XAI_ANALOGY_MODEL: ${XAI_ANALOGY_MODEL:-grok-4.3}
+      ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
@@ -53,3 +65,4 @@ services:
 volumes:
   echo_postgres:
   echo_mongo:
+

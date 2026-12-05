@@ -10,6 +10,7 @@ from app.api.evaluation import router as evaluation_router
 from app.api.extraction import router as extraction_router
 from app.api.github_webhook import router as github_webhook_router
 from app.api.monitor import router as monitor_router
+from app.api.sources import router as sources_router
 from app.config import get_settings
 from app.db.session import engine
 
@@ -17,13 +18,14 @@ app = FastAPI(title="Echo API", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[get_settings().echo_review_origin],
-    allow_methods=["GET", "PATCH", "POST"],
+    allow_methods=["GET", "PATCH", "POST", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.include_router(extraction_router)
 app.include_router(ask_router)
 app.include_router(evaluation_router)
 app.include_router(monitor_router)
+app.include_router(sources_router)
 app.include_router(analogy_router)
 app.include_router(github_webhook_router)
 
@@ -36,3 +38,4 @@ def health() -> dict[str, str]:
     except SQLAlchemyError:
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "unavailable"})
     return {"status": "ok", "database": "ok"}
+

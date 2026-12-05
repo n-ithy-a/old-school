@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     xai_judge_model: str = "grok-4.3"
     xai_analogy_model: str = "grok-4.3"
     echo_review_tokens: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    echo_mongo_uris: dict[str, str] = Field(default_factory=dict)
     echo_review_origin: str = "http://localhost:3000"
     github_webhook_secret: str | None = None
     github_token: str | None = None
@@ -24,3 +25,4 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
