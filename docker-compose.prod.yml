@@ -108,6 +108,7 @@ services:
     restart: always
     environment:
       NEXT_PUBLIC_API_URL: http://${PUBLIC_HOST:?Set PUBLIC_HOST in .env}:8000
+      HOSTNAME: 0.0.0.0
     ports:
       - "3000:3000"
     healthcheck:
