@@ -57,7 +57,7 @@ def chunks(retrieval: WorkspaceRetrieval, embedder, query, *, limit=12, exclude=
 def complete(client, workspace, task, system, payload, schema, *, judge=False):
     data = client.structured(workspace_id=workspace, task=task, system=system,
                              prompt=json.dumps(payload, ensure_ascii=False), schema=schema.model_json_schema(),
-                             model=client.settings.xai_judge_model if judge else None, max_tokens=4096)
+                             model=client.settings.gemini_judge_model if judge else None, max_tokens=4096)
     return schema.model_validate(data)
 
 

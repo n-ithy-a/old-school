@@ -29,8 +29,8 @@ class FixtureEmbedder:
 
 
 class FixtureModel:
-    settings = SimpleNamespace(xai_extraction_model="fixture", xai_judge_model="fixture",
-                               xai_analogy_model="fixture")
+    settings = SimpleNamespace(gemini_extraction_model="fixture", gemini_judge_model="fixture",
+                               gemini_analogy_model="fixture")
 
     def structured(self, *, task, prompt, **kwargs):
         data = json.loads(prompt)

@@ -38,8 +38,8 @@ def find_analogies(request: AnalogyRequest, who: Annotated[Viewer, Depends(viewe
                    embedder: Annotated[FastEmbedder, Depends(ask_embedder)],
                    reranker: Annotated[FastReranker, Depends(analogy_reranker)], response: Response):
     response.headers["Cache-Control"] = "no-store"
-    if not client.settings.xai_api_key:
-        raise HTTPException(503, "Configure XAI_API_KEY to match past fixes")
+    if not (client.settings.gemini_api_key or client.settings.gemini_api_key_fallback):
+        raise HTTPException(503, "Configure GEMINI_API_KEY to match past fixes")
     try:
         result = AnalogyEngine(session, who.workspace_id, who.groups, client, embedder, reranker).search(
             request.problem, set(request.exclude_artifact_ids),
@@ -47,10 +47,10 @@ def find_analogies(request: AnalogyRequest, who: Annotated[Viewer, Depends(viewe
         session.commit()
         return result
     except LLMProviderError as error:
-        if error.status_code == 429:
-            raise HTTPException(429, "Grok request quota is exhausted. Try again after it resets") from error
-        if error.status_code in {401, 403} or error.invalid_api_key:
-            raise HTTPException(503, "xAI rejected XAI_API_KEY. Check the key and its access") from error
+        if error.status_code in {402, 429}:
+            raise HTTPException(429, "Gemini quota or billing is exhausted for the configured keys") from error
+        if error.status_code in {400, 401, 403}:
+            raise HTTPException(503, "Gemini rejected the configured keys. Check their access") from error
         raise HTTPException(502, "Echo could not verify historical matches") from error
     except (TransportError, RuntimeError, ValueError, OSError) as error:
         raise HTTPException(502, "Echo could not verify historical matches") from error

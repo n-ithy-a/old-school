@@ -24,7 +24,7 @@ The API accepts an optional timezone aware `as_of` timestamp. An artifact date a
 
 ## Phase 4
 
-After initial extraction, run a monitor scan when new evidence arrives, or pass `--monitor` to the folder import command. The monitor compares later evidence with current records using keyword overlap and vector similarity when vectors exist. It stores a check only when its verdict matches the record type and any quoted text occurs exactly in the new source. The configured xAI judge model handles comparisons and the extraction model gives a second opinion on less confident adverse checks.
+After initial extraction, run a monitor scan when new evidence arrives, or pass `--monitor` to the folder import command. The monitor compares later evidence with current records using keyword overlap and vector similarity when vectors exist. It stores a check only when its verdict matches the record type and any quoted text occurs exactly in the new source. The configured Gemini judge model handles comparisons and the extraction model gives a second opinion on less confident adverse checks.
 
 PostgreSQL recursively finds decisions that depend on a load-bearing premise. Echo retains the cited path through the dependency graph and flags it for review. A later supporting check can clear the flag. An alert only appears to viewers who can read every source in its path. Human review is stored separately from the check.
 
@@ -32,7 +32,7 @@ The monitor also flags decisions explicitly reopened in a discussion, documents 
 
 ## Phase 5
 
-Analogy search normalizes new reports to the same signature fields as past problems. It combines keyword and vector rankings over records with documented fixes. A local cross encoder reranks the shortlisted incidents using their descriptions and evidence. Grok then explains and verifies the comparison against exact historical quotes.
+Analogy search normalizes new reports to the same signature fields as past problems. It combines keyword and vector rankings over records with documented fixes. A local cross encoder reranks the shortlisted incidents using their descriptions and evidence. Gemini then explains and verifies the comparison against exact historical quotes.
 
 The gate starts at 0.74 unless the workspace supplies `analogy_threshold`. The score combines reranker output, signature agreement, and model confidence with a documented-fix requirement. It is a ranking score. Echo stays in calibration until five distinct suggestions receive feedback and then applies a bounded threshold adjustment. Evaluation against a separate development split is scheduled for the next phase.
 

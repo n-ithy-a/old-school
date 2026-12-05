@@ -26,8 +26,8 @@ async function post<T>(path: string, token: string, payload: object): Promise<T>
     cache: "no-store",
   });
   if (response.status === 401) throw new Error("The workspace review token was not accepted.");
-  if (response.status === 429) throw new Error("Grok's request quota is exhausted. Try again after it resets.");
-  if (response.status === 503) throw new Error("Add a valid xAI API key before searching.");
+  if (response.status === 429) throw new Error("Both Gemini keys have exhausted their request quota. Try again after it resets.");
+  if (response.status === 503) throw new Error("Add a valid Gemini API key before searching.");
   if (!response.ok) throw new Error("Echo couldn’t complete the request. Try again.");
   return response.json();
 }

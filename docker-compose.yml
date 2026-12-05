@@ -37,11 +37,11 @@ services:
       dockerfile: infra/Dockerfile.backend
     environment:
       DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/echo
-      XAI_API_KEY: ${XAI_API_KEY:-}
-      XAI_BASE_URL: ${XAI_BASE_URL:-https://api.x.ai/v1}
-      XAI_EXTRACTION_MODEL: ${XAI_EXTRACTION_MODEL:-grok-4.3}
-      XAI_JUDGE_MODEL: ${XAI_JUDGE_MODEL:-grok-4.3}
-      XAI_ANALOGY_MODEL: ${XAI_ANALOGY_MODEL:-grok-4.3}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_KEY_FALLBACK: ${GEMINI_API_KEY_FALLBACK:-}
+      GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-gemini-3.5-flash}
+      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_ANALOGY_MODEL: ${GEMINI_ANALOGY_MODEL:-gemini-3.5-flash-lite}
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}

@@ -10,8 +10,8 @@ Evidence ingestion uses pgvector-python, python-docx (with lxml), pypdf, and Pyt
 
 Phase 5 adds the `jinaai/jina-reranker-v1-tiny-en` model through FastEmbed and optionally uses the GitHub REST API for issue comments and reaction reads.
 
-The backend calls the xAI Responses API for structured extraction and record matching. It defaults to `grok-4.3` and sends source excerpts to xAI during model calls. Requests set `store` to `false`. The frontend shell and health endpoint require no model calls. API credentials are read from the environment.
+The backend calls Google's Gemini generateContent API for structured extraction and record matching. It defaults to `gemini-3.5-flash` for extraction and `gemini-3.5-flash-lite` for judging and analogies. Source excerpts are sent to Google during model calls. A second API key can be configured for authentication, billing, or quota failures. The frontend shell and health endpoint require no model calls. API credentials are read from the environment.
 
 ## Phase 7 additions
 
-PyMongo reads approved MongoDB collections and change streams. PyYAML parses field mappings. The default mapping proposal uses locally sampled field names and types. The optional Grok proposal sends the schema summary to xAI without MongoDB document values.
+PyMongo reads approved MongoDB collections and change streams. PyYAML parses field mappings. The default mapping proposal uses locally sampled field names and types. The optional Gemini proposal sends the schema summary to Gemini without MongoDB document values.

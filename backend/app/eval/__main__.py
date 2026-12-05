@@ -52,8 +52,8 @@ def main():
     parser.add_argument("--questions", type=Path)
     parser.add_argument("--group", action="append", default=[])
     parser.add_argument("--label", help="Dataset label shown on the scoreboard")
-    parser.add_argument("--allow-model-calls", choices=("xai",),
-                        help="Explicitly authorize sending benchmark questions and evidence excerpts to xAI for this run")
+    parser.add_argument("--allow-model-calls", choices=("gemini",),
+                        help="Explicitly authorize sending benchmark questions and evidence excerpts to Gemini for this run")
     args = parser.parse_args()
     try:
         with SessionLocal() as session:
@@ -62,11 +62,11 @@ def main():
             if session.get(Workspace, args.workspace) is None:
                 parser.error("Workspace not found")
             if not args.allow_model_calls:
-                parser.error("Add --allow-model-calls xai only for benchmark data approved for xAI")
+                parser.error("Add --allow-model-calls gemini only for benchmark data approved for Gemini")
             dataset = Dataset(args.dataset)
             client = LLMClient(SessionLocal)
-            if not client.settings.xai_api_key:
-                parser.error("Set XAI_API_KEY before running the xAI benchmark")
+            if not (client.settings.gemini_api_key or client.settings.gemini_api_key_fallback):
+                parser.error("Set GEMINI_API_KEY before running the Gemini benchmark")
             if args.command == "questions":
                 path = args.questions or Path("eval/questions.json")
                 if path.exists():
@@ -74,7 +74,7 @@ def main():
                 generate(dataset, args.split, path, client, args.workspace)
             else:
                 row = run(session, args.workspace, args.group, dataset, args.split, args.label or args.dataset.resolve().name,
-                          args.questions, client, FastEmbedder(), FastReranker(), provider_label="xAI Grok")
+                          args.questions, client, FastEmbedder(), FastReranker(), provider_label="Gemini")
                 print(json.dumps({"id": row.id, "split": row.split, **row.report}, indent=2))
                 session.commit()
     except (OSError, ValueError, LLMProviderError, TransportError) as error:

@@ -21,8 +21,8 @@ async function request<T>(path: string, token: string, signal: AbortSignal, body
   });
   if (response.status === 401) throw new Error("The workspace review token was not accepted.");
   if (response.status === 404) throw new Error("This source is unavailable to your workspace token.");
-  if (response.status === 429) throw new Error("Grok's request quota is exhausted. Try again after it resets or use a key with available quota.");
-  if (response.status === 503) throw new Error("Add a valid XAI_API_KEY to the backend environment to ask questions.");
+  if (response.status === 429) throw new Error("Both Gemini keys have exhausted their request quota. Try again after it resets.");
+  if (response.status === 503) throw new Error("Add a valid GEMINI_API_KEY to the backend environment to ask questions.");
   if (!response.ok) throw new Error("Echo couldn’t complete the request. Try again.");
   return response.json();
 }

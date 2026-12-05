@@ -130,7 +130,7 @@ export default function SourcesPage() {
             <button type="button" disabled={busy || !stream.trim()} onClick={draft}>Sample fields</button>
           </div>
           <label className="source-opt-in"><input type="checkbox" checked={useModel} disabled={busy}
-            onChange={event => setUseModel(event.target.checked)} /> Use Grok to suggest fields. Sends field names and types to xAI.</label>
+            onChange={event => setUseModel(event.target.checked)} /> Use Gemini to suggest fields. Sends field names and types to Google.</label>
           {sample && <details><summary>{sample.sampled} records sampled</summary>
             <ul>{Object.entries(sample.fields).map(([field, kinds]) =>
               <li key={field}><code>{field}</code> · {Object.keys(kinds).join(", ")}</li>)}</ul>

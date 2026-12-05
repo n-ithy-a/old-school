@@ -100,8 +100,8 @@ def main():
     settings = get_settings()
     if not settings.github_token or not settings.github_analogy_repos:
         parser.error("GITHUB_TOKEN and GITHUB_ANALOGY_REPOS are required")
-    if not args.feedback and not settings.xai_api_key:
-        parser.error("XAI_API_KEY is required for the delivery worker")
+    if not args.feedback and not (settings.gemini_api_key or settings.gemini_api_key_fallback):
+        parser.error("GEMINI_API_KEY is required for the delivery worker")
 
     with GitHubClient(settings.github_token) as github:
         if args.feedback:

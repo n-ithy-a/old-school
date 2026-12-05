@@ -10,72 +10,76 @@ from app.db.models import Base, LLMUsage, Workspace
 from app.llm.client import LLMClient, LLMProviderError
 
 
-def test_quota_error_is_not_retried():
-    calls = []
+SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+
+
+def test_primary_quota_uses_fallback_key_without_retry():
+    keys = []
 
     def reply(request):
-        calls.append(request)
+        keys.append(request.headers["x-goog-api-key"])
+        if keys[-1] == "primary":
+            return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"answer":"ok"}'}]}}]})
+
+    settings = Settings(gemini_api_key="primary", gemini_api_key_fallback="secondary")
+    with httpx.Client(transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: None, settings=settings, http_client=http, retries=2)
+        result = client.structured(workspace_id="test-workspace", task="test", system="test",
+                                   prompt="Hello", schema=SCHEMA)
+    assert result == {"answer": "ok"}
+    assert keys == ["primary", "secondary"]
+
+
+def test_both_keys_exhausted_reports_quota_without_exposing_keys():
+    keys = []
+
+    def reply(request):
+        keys.append(request.headers["x-goog-api-key"])
         return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
 
-    with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
-        client = LLMClient(lambda: None, settings=Settings(xai_api_key="test"), http_client=http, retries=2)
+    settings = Settings(gemini_api_key="primary", gemini_api_key_fallback="secondary")
+    with httpx.Client(transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: None, settings=settings, http_client=http)
         with pytest.raises(LLMProviderError) as raised:
             client.structured(workspace_id="test-workspace", task="test", system="test",
-                              prompt="Hello", schema={"type": "object"})
+                              prompt="Hello", schema=SCHEMA)
     assert raised.value.status_code == 429
-    assert len(calls) == 1
+    assert keys == ["primary", "secondary"]
+    assert "primary" not in str(raised.value)
+    assert "secondary" not in str(raised.value)
 
 
-def test_xai_invalid_key_error_is_identified_without_exposing_key():
-    def reply(request):
-        return httpx.Response(400, json={"code": "invalid-argument", "error": "Incorrect API key provided."})
-
-    with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
-        client = LLMClient(lambda: None, settings=Settings(xai_api_key="test"), http_client=http)
-        with pytest.raises(LLMProviderError) as raised:
-            client.structured(workspace_id="test-workspace", task="test", system="test",
-                              prompt="Hello", schema={"type": "object"})
-    assert raised.value.status_code == 400
-    assert raised.value.invalid_api_key is True
-    assert "test" not in str(raised.value)
-
-
-def test_grok_structured_request_and_usage_logging(tmp_path):
+def test_gemini_structured_request_and_usage_logging(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'usage.db'}")
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.add(Workspace(id="test-workspace", name="Test"))
         session.commit()
 
-    schema = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
-
     def reply(request):
-        assert request.url.path == "/v1/responses"
-        assert request.headers["Authorization"] == "Bearer test"
+        assert request.url.path == "/v1beta/models/gemini-3.5-flash-lite:generateContent"
+        assert request.headers["x-goog-api-key"] == "primary"
         body = json.loads(request.content)
-        assert body["model"] == "grok-4.3"
-        assert body["input"] == [
-            {"role": "system", "content": "Workspace scope: test-workspace\nBe factual"},
-            {"role": "user", "content": "Hello"},
-        ]
-        assert body["text"]["format"] == {"type": "json_schema", "name": "test", "schema": schema}
-        assert body["max_output_tokens"] == 300
-        assert body["store"] is False
+        assert body["systemInstruction"] == {"parts": [{"text": "Workspace scope: test-workspace\nBe factual"}]}
+        assert body["contents"] == [{"role": "user", "parts": [{"text": "Hello"}]}]
+        assert body["generationConfig"]["responseJsonSchema"] == SCHEMA
+        assert body["generationConfig"]["maxOutputTokens"] == 300
         return httpx.Response(200, json={
-            "status": "completed",
-            "output": [{"type": "message", "content": [{"type": "output_text", "text": '{"answer":"ok"}'}]}],
-            "usage": {"input_tokens": 30, "output_tokens": 13, "input_tokens_details": {"cached_tokens": 5}},
+            "candidates": [{"content": {"parts": [{"text": '{"answer":"ok"}'}]}}],
+            "usageMetadata": {"promptTokenCount": 30, "candidatesTokenCount": 10,
+                              "thoughtsTokenCount": 3, "cachedContentTokenCount": 5},
         })
 
-    settings = Settings(xai_api_key="test")
-    with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
+    settings = Settings(gemini_api_key="primary", gemini_api_key_fallback="secondary")
+    with httpx.Client(transport=httpx.MockTransport(reply)) as http:
         client = LLMClient(lambda: Session(engine), settings=settings, http_client=http)
         result = client.structured(workspace_id="test-workspace", task="test", system="Be factual",
-                                   prompt="Hello", schema=schema, model=settings.xai_judge_model, max_tokens=300)
+                                   prompt="Hello", schema=SCHEMA, model=settings.gemini_judge_model, max_tokens=300)
     assert result == {"answer": "ok"}
     with Session(engine) as session:
         usage = session.scalars(select(LLMUsage)).one()
         assert usage.workspace_id == "test-workspace"
-        assert usage.model == settings.xai_judge_model
+        assert usage.model == settings.gemini_judge_model
         assert (usage.input_tokens, usage.output_tokens, usage.cache_read, usage.cache_write) == (25, 13, 5, 0)
         assert usage.cost_usd is None
