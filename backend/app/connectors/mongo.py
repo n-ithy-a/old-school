@@ -101,20 +101,27 @@ def load_seed_files(seeds: Path, manifest: Path | None = None) -> FolderImport:
 
 
 class MongoConnector:
-    def __init__(self, client, manifest: Path | None = None, databases: list[str] | None = None) -> None:
+    def __init__(self, client, manifest: Path | None = None, databases: list[str] | None = None,
+                 collections: list[str] | None = None) -> None:
         self.client = client
         self.manifest = manifest
         self.databases = databases
+        self.collections = collections  # Exact `<db>.<collection>` names; a dataset import passes its README.json list.
+
+    def names(self) -> list[str]:
+        if self.collections is not None:
+            return list(self.collections)
+        databases = self.databases or sorted(name for name in self.client.list_database_names()
+                                             if name not in SYSTEM_DATABASES)
+        return [f"{database}.{collection}" for database in databases
+                for collection in sorted(self.client[database].list_collection_names())]
 
     def load(self) -> FolderImport:
         result = FolderImport()
         candidates = []
-        databases = self.databases or sorted(name for name in self.client.list_database_names()
-                                             if name not in SYSTEM_DATABASES)
-        for database in databases:
-            for collection in sorted(self.client[database].list_collection_names()):
-                name = f"{database}.{collection}"
-                result.files.append(f"mongodb:{name}")
-                for document in self.client[database][collection].find().sort("_id", 1):
-                    candidates.append(document_candidate(name, document))
+        for name in self.names():
+            database, collection = name.split(".", 1)
+            result.files.append(f"mongodb:{name}")
+            for document in self.client[database][collection].find().sort("_id", 1):
+                candidates.append(document_candidate(name, document))
         return finish(candidates, self.manifest, result)

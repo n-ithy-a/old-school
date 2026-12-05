@@ -153,6 +153,16 @@ def test_mongodb_and_seed_files_produce_identical_artifacts():
     assert "lastInspection: 2026-02-20T00:00:00+00:00" in listed.spans[0].text
 
 
+def test_import_reads_only_the_collections_the_dataset_declares(sessions, capsys, monkeypatch):
+    server = FakeMongo(FIXTURE / "seeds" / "mongo")
+    server.data["other"] = {"customers": [{"_id": "X-1", "name": "Another company's record"}]}
+    monkeypatch.setattr("pymongo.MongoClient", lambda *args, **kwargs: server)
+    assert main(["import", str(FIXTURE), "--workspace", "lumen", "--no-embeddings", "--mongo-uri", "mongodb://x"]) == 0
+    with sessions() as session:
+        systems = set(session.scalars(select(Artifact.source_system).where(Artifact.source_type == "db_record")))
+    assert systems == {"mongodb:grid.substations"}
+
+
 def test_artifacts_folder_alone_imports_without_the_dataset_root(tmp_path):
     loaded = FolderConnector(FIXTURE / "artifacts").load()
     assert loaded.warnings == []

@@ -116,7 +116,8 @@ def import_folder(args) -> int:
     return 0
 
 
-def _mongo_load(uri: str, manifest: Path | None, databases: list[str] | None) -> tuple[str, FolderImport]:
+def _mongo_load(uri: str, manifest: Path | None, databases: list[str] | None,
+                collections: list[str] | None = None) -> tuple[str, FolderImport]:
     from pymongo import MongoClient
     from pymongo.errors import PyMongoError
 
@@ -124,7 +125,7 @@ def _mongo_load(uri: str, manifest: Path | None, databases: list[str] | None) ->
 
     try:
         client = MongoClient(uri, serverSelectionTimeoutMS=5000)
-        return f"mongodb ({uri})", MongoConnector(client, manifest, databases).load()
+        return f"mongodb ({uri})", MongoConnector(client, manifest, databases, collections).load()
     except PyMongoError as error:
         print(f"Could not read MongoDB at {uri}: {error.__class__.__name__}. Seed it with infra/seed_mongo.py, "
               "or use the seed files offline with --mongo-files.", file=sys.stderr)
@@ -157,7 +158,10 @@ def import_dataset(args) -> int:
     if args.mongo_files and seeds.is_dir():
         loads.append((str(seeds), FolderConnector(seeds, manifest=manifest).load_mongo_seeds()))
     elif not args.no_mongo and seeds.is_dir():
-        loads.append(_mongo_load(args.mongo_uri or get_settings().mongo_url, manifest, None))
+        # Only the collections this dataset declares: the server may hold other datasets too.
+        from app.connectors.mongo import seed_collections
+        names = [name for name, _ in seed_collections(seeds)]
+        loads.append(_mongo_load(args.mongo_uri or get_settings().mongo_url, manifest, None, names))
     write(loads, args.workspace, args.no_embeddings, args.dry_run)
     return 0
 

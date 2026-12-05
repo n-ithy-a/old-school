@@ -86,7 +86,7 @@ Folders named `answer_key`, `answer_keys`, `world`, `_work`, `eval`, `evals` or 
 python infra/seed_mongo.py dataset/seeds/mongo
 ```
 
-`import` reads Mongo records from MongoDB (`MONGO_URL` or `--mongo-uri`). `--mongo-files` reads the same seed files directly and produces identical artifacts, for offline use. `--no-mongo` skips them.
+`import` reads Mongo records from MongoDB (`MONGO_URL` or `--mongo-uri`), only from the collections `README.json` lists, because one server may hold several datasets. `--mongo-files` reads the same seed files directly and produces identical artifacts, for offline use. `--no-mongo` skips them.
 
 ## Re-import and workspace commands
 
