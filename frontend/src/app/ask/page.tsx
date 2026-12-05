@@ -8,6 +8,8 @@ type Claim = { text: string; citations: Citation[] };
 type Answer = {
   claims: Claim[]; abstained: boolean; message: string | null; removed_claims: number;
   answered_by?: string[]; fallback_used?: boolean;  // sent to admin tokens only
+  answered_live?: boolean; provider?: string; elapsed_seconds?: number; llm_status?: string;
+  admin_notice?: string; search_only?: boolean; sources?: Citation[];
 };
 type Turn = { question: string; answer: Answer; asOf: string | null };
 
@@ -87,19 +89,29 @@ export default function AskPage() {
               <article className="ask-panel" key={i}>
                 <h2>{turn.question}</h2>
                 {turn.asOf && <p className="ask-muted">Using only evidence known on {turn.asOf.slice(0, 10)}</p>}
-                {turn.answer.claims.length === 0 ? <div className="decline" role="status"><strong>Echo declines to answer.</strong>{" "}
+                {turn.answer.admin_notice && <div className="risk-banner" role="alert">{turn.answer.admin_notice}</div>}
+                {turn.answer.search_only ? <div className="search-only" role="status">
+                  <strong>AI answers paused: showing most relevant sources</strong>
+                  <p>These are source matches, not a generated or verified answer.</p>
+                </div> : turn.answer.claims.length === 0 ? <div className="decline" role="status"><strong>Echo declines to answer.</strong>{" "}
                   {turn.answer.message ?? "No verified evidence answers this question."}</div>
                   : turn.answer.message && <p>{turn.answer.message}</p>}
+                {turn.answer.search_only && <div className="search-sources">
+                  {(turn.answer.sources ?? []).map((citation, k) => <Cite key={`s-${k}`} cite={citation} asOf={turn.asOf} />)}
+                  {!turn.answer.sources?.length && <p className="ask-muted">No matching sources were found.</p>}
+                </div>}
                 {turn.answer.claims.map((claim, index) => (
                   <div className="ask-claim" key={index}>
                     <p>{claim.text}</p>
                     {claim.citations.map((citation, k) => <Cite key={`c-${k}`} cite={citation} asOf={turn.asOf} />)}
                   </div>
                 ))}
-                {turn.answer.answered_by && turn.answer.answered_by.length > 0 && (
-                  <p className="ask-muted">Answered by {turn.answer.answered_by.join(", ")}
-                    {turn.answer.fallback_used ? " (fallback model: quota or availability on the main model)" : ""}</p>
-                )}
+                {turn.answer.answered_live && turn.answer.provider === "groq" && turn.answer.answered_by?.length ? (
+                  <p className="ask-muted">Answered live by {turn.answer.answered_by.map((model) => `groq/${model}`).join(", ")}
+                    {` in ${turn.answer.elapsed_seconds ?? 0} s`}</p>
+                ) : !turn.answer.search_only && turn.answer.answered_by?.length ? (
+                  <p className="ask-muted">Answered from verified cache by {turn.answer.answered_by.map((model) => `groq/${model}`).join(", ")}</p>
+                ) : null}
                 {turn.answer.removed_claims > 0 && (
                   <p className="ask-muted">Echo omitted {turn.answer.removed_claims} {turn.answer.removed_claims === 1 ? "claim" : "claims"} it couldn’t verify.</p>
                 )}

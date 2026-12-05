@@ -39,6 +39,11 @@ mark { background: rgba(122, 162, 255, .28); color: var(--text); border-radius: 
 .logo { display: flex; align-items: baseline; gap: var(--s1); font-size: 18px; font-weight: 750; text-decoration: none; }
 .logo-mark { color: var(--accent); }
 .logo-tag { font-size: 12px; font-weight: 500; color: var(--faint); margin-left: var(--s1); }
+.topbar-tools { display: flex; align-items: center; gap: 14px; }
+.llm-status { white-space: nowrap; font-size: 12px; color: var(--muted); }
+.llm-live { color: var(--green); }
+.llm-limit { color: var(--amber); }
+.llm-offline { color: var(--muted); }
 .sidebar { position: fixed; top: var(--topbar); bottom: 0; left: 0; width: var(--sidebar); z-index: 20;
   padding: var(--s2) var(--s1); display: flex; flex-direction: column; gap: 2px; overflow-y: auto;
   border-right: 1px solid var(--border); background: var(--bg); }
@@ -56,6 +61,13 @@ mark { background: rgba(122, 162, 255, .28); color: var(--text); border-radius: 
   .sidebar a span, .logo-tag { display: none; }
   .sidebar a { justify-content: center; padding: 10px 0; }
   .shell { padding: 0 var(--s3) var(--s6); }
+}
+@media (max-width: 650px) {
+  .topbar { padding: 0 12px; }
+  .topbar-tools { gap: 8px; }
+  .llm-status { max-width: 118px; white-space: normal; text-align: right; font-size: 10px; }
+  .switcher-button { min-width: 0; width: 48px; justify-content: center; padding: 6px; }
+  .switcher-label, .switcher-button > svg, .token-status { display: none; }
 }
 
 /* Workspace switcher and token status */

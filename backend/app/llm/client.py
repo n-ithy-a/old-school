@@ -131,6 +131,10 @@ class LLMClient:
             self._record(task, selected_model, selected_model, None)
             return hit
         if not api_key:
+            if self.provider == "groq":
+                from app.llm.groq import _set_status
+
+                _set_status("offline", selected_model, "GROQ_API_KEY is not configured")
             raise RuntimeError(f"An API key for {self.settings.provider_label} is required for model calls")
         served = selected_model
         if self.provider == "groq":

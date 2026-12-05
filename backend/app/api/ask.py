@@ -1,4 +1,5 @@
 from functools import lru_cache
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Response
@@ -11,7 +12,9 @@ from app.db.session import SessionLocal, get_db
 from app.engines.answer import AskRequest, answer
 from app.ingest.embeddings import FastEmbedder
 from app.llm.client import LLMClient, LLMProviderError
+from app.llm.groq import status_snapshot
 from app.retrieval.hybrid import WorkspaceRetrieval
+from app.engines.answer import excerpt
 
 router = APIRouter(tags=["ask"])
 
@@ -32,24 +35,54 @@ def ask(request: AskRequest, who: Annotated[Viewer, Depends(viewer)], session: A
         response: Response):
     response.headers["Cache-Control"] = "no-store"
     retrieval = WorkspaceRetrieval(session, who.workspace_id, who.groups, request.as_of)
+    started = time.perf_counter()
     try:
         result = answer(request, retrieval, model, embedder)
-        if not who.admin:  # which model answered is operator detail, shown to admins only
-            result.pop("answered_by", None)
-            result.pop("fallback_used", None)
-        return result
-    except RuntimeError as error:
-        if not model.settings.llm_api_key:
-            raise HTTPException(503, "Configure GEMINI_API_KEY (or XAI_API_KEY) to ask questions about evidence") from error
-        raise
     except LLMProviderError as error:
-        if error.status_code == 429:
-            raise HTTPException(429, "Model request quota is exhausted. Try again after it resets or use a key with available quota") from error
-        if error.status_code in {401, 403} or error.invalid_api_key:
-            raise HTTPException(503, "The model provider rejected the API key. Check the key and its access") from error
-        raise HTTPException(502, "Echo could not generate and verify an answer") from error
-    except (TransportError, ValueError) as error:
-        raise HTTPException(502, "Echo could not generate and verify an answer") from error
+        from app.llm.groq import _set_status
+
+        state = "invalid" if error.invalid_api_key else "limit" if error.daily else "throttled" if error.throttled else "offline"
+        _set_status(state, detail="The GROQ_API_KEY was rejected" if error.invalid_api_key else error.detail)
+        sources = retrieval.retrieve(request.question, embedder, max_spans=5)
+        result = _search_only(request, sources, time.perf_counter() - started)
+    except (RuntimeError, TransportError, ValueError):
+        from app.llm.groq import _set_status
+
+        _set_status("offline", detail="Groq is unavailable")
+        sources = retrieval.retrieve(request.question, embedder, max_spans=5)
+        result = _search_only(request, sources, time.perf_counter() - started)
+
+    status = status_snapshot()
+    result["llm_status"] = status["state"]
+    if who.admin:
+        if status["state"] == "limit":
+            result["admin_notice"] = (
+                "Groq daily limit reached. Update GROQ_API_KEY in .env and run: "
+                "docker compose up -d --force-recreate backend"
+            )
+        elif status["state"] == "invalid":
+            result["admin_notice"] = (
+                "Groq API key is invalid. Update GROQ_API_KEY in .env and recreate the backend."
+            )
+        elif status["state"] == "offline" and result.get("search_only"):
+            result["admin_notice"] = "Groq is offline or unavailable. Update GROQ_API_KEY or check connectivity."
+    else:
+        # Provider diagnostics are operator detail. Source-only fallback remains visible to all workspace members.
+        for key in ("answered_by", "fallback_used", "answered_live", "provider", "elapsed_seconds", "llm_status"):
+            result.pop(key, None)
+        result.pop("admin_notice", None)
+    return result
+
+
+def _search_only(request: AskRequest, sources: list, elapsed: float) -> dict:
+    return {
+        "claims": [], "abstained": True,
+        "message": "AI answers paused: showing most relevant sources",
+        "search_only": True,
+        "sources": [item.citation(excerpt(item.text, request.question, 700)) for item in sources],
+        "removed_claims": 0, "confidence": 0,
+        "elapsed_seconds": round(elapsed, 2),
+    }
 
 
 @router.get("/evidence/spans/{span_id}")

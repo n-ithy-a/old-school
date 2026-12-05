@@ -146,7 +146,7 @@ def test_dated_ask_explains_why_undated_sources_are_unavailable(sessions):
     assert "Undated sources are excluded" in result["message"]
 
 
-def test_ask_reports_xai_quota_as_429(sessions, monkeypatch):
+def test_ask_turns_model_quota_into_search_only_sources(sessions, monkeypatch):
     class QuotaModel:
         settings = SimpleNamespace(api_key="test")
 
@@ -165,8 +165,15 @@ def test_ask_reports_xai_quota_as_429(sessions, monkeypatch):
         with TestClient(app) as api:
             response = api.post("/ask", headers={"Authorization": "Bearer token-a"},
                                 json={"question": "What happened to the Cedar contract?"})
-        assert response.status_code == 429
-        assert "quota" in response.json()["detail"]
+            assert response.status_code == 200
+            body = response.json()
+            assert body["search_only"] is True
+            assert body["message"] == "AI answers paused: showing most relevant sources"
+            assert body["sources"]
+            citation = body["sources"][0]
+            opened = api.get(f"/evidence/spans/{citation['span_id']}", headers={"Authorization": "Bearer token-a"})
+            assert opened.status_code == 200
+            assert citation["quote"] in opened.json()["text"]
     finally:
         app.dependency_overrides.clear()
 

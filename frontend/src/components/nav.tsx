@@ -112,13 +112,35 @@ function WorkspaceSwitcher() {
   </div>;
 }
 
+function LLMStatus() {
+  const [state, setState] = useState<"live" | "limit" | "offline">("offline");
+  useEffect(() => {
+    let active = true;
+    async function refresh() {
+      try {
+        const response = await fetch(`${api}/health/llm`, { cache: "no-store" });
+        const data = await response.json();
+        if (active) setState(data.state === "live" ? "live" : data.state === "limit" ? "limit" : "offline");
+      } catch {
+        if (active) setState("offline");
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const text = state === "live" ? "LLM: Groq live"
+    : state === "limit" ? "LLM: Groq limit reached (showing sources)" : "LLM: offline";
+  return <span className={`llm-status llm-${state}`} aria-live="polite">{text}</span>;
+}
+
 export function Nav() {
   const path = usePathname();
   return <>
     <header className="topbar">
       <a className="logo" href="/"><span className="logo-mark" aria-hidden>◉</span> Echo
         <span className="logo-tag">Organizational memory</span></a>
-      <WorkspaceSwitcher />
+      <div className="topbar-tools"><LLMStatus /><WorkspaceSwitcher /></div>
     </header>
     <nav className="sidebar" aria-label="Echo">
       {LINKS.map(([href, label, icon]) => {

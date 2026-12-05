@@ -268,7 +268,7 @@ def run_workspace(session_factory: Callable[[], Session], workspace_id: str, cli
             with session_factory() as session, session.begin():
                 outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id)
         except LLMProviderError as error:
-            if error.status_code in {401, 403} or error.invalid_api_key:
+            if error.status_code in {401, 403} or error.invalid_api_key or error.daily:
                 raise
             if error.status_code == 429:
                 throttled += 1

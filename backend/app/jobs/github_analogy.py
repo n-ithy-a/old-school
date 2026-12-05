@@ -61,7 +61,11 @@ def deliver_one(sessions, settings: Settings, github: GitHubClient, llm: LLMClie
         except (httpx.HTTPError, LLMProviderError, RuntimeError, ValueError, OSError) as error:
             # Never persist request headers, prompts, or provider response bodies.
             job.last_error = type(error).__name__
-            if job.attempts >= MAX_ATTEMPTS:
+            if isinstance(error, LLMProviderError) and (error.daily or error.invalid_api_key):
+                # Leave the queue item intact and try again after an operator can restore quota/key access.
+                job.attempts = max(0, job.attempts - 1)
+                job.run_after = timepoint + timedelta(minutes=15)
+            elif job.attempts >= MAX_ATTEMPTS:
                 job.status = "failed"
             else:
                 job.run_after = timepoint + timedelta(seconds=min(15 * 2 ** (job.attempts - 1), 240))
