@@ -25,8 +25,8 @@ from app.retrieval.hybrid import WorkspaceRetrieval
 router = APIRouter(tags=["onboarding"])
 
 BRIEF_QUESTIONS = {
-    "company": "What does Northwind do, what products does it build, and who are its customers?",
-    "systems": "What are the main systems, projects and vendors Northwind's engineering teams work with?",
+    "company": "What does {name} do, what products does it build, and who are its customers?",
+    "systems": "What are the main systems, projects and vendors {name}'s engineering teams work with?",
 }
 
 
@@ -47,7 +47,10 @@ def _generated(session: Session, who: Viewer) -> dict:
 def generate_brief(session: Session, who: Viewer, client, embedder) -> dict:
     """Run the cited Ask pipeline for each brief section and store the verified claims on the workspace."""
     sections = {}
-    for key, question in BRIEF_QUESTIONS.items():
+    workspace = session.get(Workspace, who.workspace_id)
+    name = workspace.name if workspace else "the company"
+    for key, template in BRIEF_QUESTIONS.items():
+        question = template.format(name=name)
         retrieval = WorkspaceRetrieval(session, who.workspace_id, who.groups)
         result = answer(AskRequest(question=question), retrieval, client, embedder)
         sections[key] = {"question": question, "claims": result["claims"], "declined": not result["claims"]}
@@ -141,7 +144,9 @@ def onboarding(who: Annotated[Viewer, Depends(viewer)], session: Annotated[Sessi
                      and not (item["body"].get("resolution") or item["body"].get("fix") or item["body"].get("status") in {"resolved", "fixed"})]
     open_problems.sort(key=lambda row: str(row["citations"][0].get("date") if row["citations"] else ""), reverse=True)
     alerts = [row for row in monitor["alerts"] if row["review"] != "dismissed"]
+    workspace = session.get(Workspace, who.workspace_id)
     return {
+        "workspace": workspace.name if workspace else "",
         "brief": _generated(session, who),
         "people": _people(session, who, latest),
         "key_decisions": [{"id": row["id"], "title": row["title"], "rationale": row["rationale"],
@@ -237,3 +242,13 @@ def relationship_graph(who: Annotated[Viewer, Depends(viewer)], session: Annotat
     return {"center": head.get(center, center) if center else None,
             "nodes": [nodes[key] for key in keep],
             "edges": [edge for edge in edges.values() if edge["source"] in keep and edge["target"] in keep]}
+
+
+@router.get("/workspace")
+def workspace_info(who: Annotated[Viewer, Depends(viewer)], session: Annotated[Session, Depends(get_db)],
+                   response: Response):
+    """Which workspace this token opens: used by the UI's workspace switcher and token status."""
+    response.headers["Cache-Control"] = "no-store"
+    workspace = session.get(Workspace, who.workspace_id)
+    return {"id": who.workspace_id, "name": workspace.name if workspace else who.workspace_id,
+            "admin": who.admin, "groups": sorted(who.groups)}

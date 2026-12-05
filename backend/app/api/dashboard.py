@@ -68,6 +68,10 @@ def dashboard(who: Annotated[Viewer, Depends(viewer)], session: Annotated[Sessio
                      "decided_by": row["decided_by"],
                      "broken": [a["title"] for a in row["assumptions"] if a["status"] != "holding"]}
                     for row in at_risk[:3]],
+        "insights": [{"id": row["id"], "kind": row["kind"], "review": row["review"],
+                      "title": row["path"][0]["title"] if row["path"] else "", "due": row["due"],
+                      "target_id": row["target_node_id"], "citation": row["citations"][0] if row["citations"] else None}
+                     for row in alerts if row["review"] == "open"][:4],
         "analogies": [{"id": row.id, "score": row.score, **row.result_json} for row in analogies],
         "eval": eval_summary(session, who.workspace_id) if who.admin else [],
     }
