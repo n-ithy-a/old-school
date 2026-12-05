@@ -138,7 +138,7 @@ def test_every_source_type_produces_spans(dataset):
         assert artifact.spans, artifact.native_id
         by_type.setdefault(artifact.type, []).append(artifact)
     assert {kind: len(items) for kind, items in by_type.items()} == {
-        "chat": 3, "email": 2, "meeting": 2, "document": 3, "github_issue": 1, "jira_issue": 1, "hr": 1,
+        "chat": 3, "email": 2, "meeting": 2, "document": 3, "ticket": 2, "hr": 1,
     }
     thread = next(a for a in by_type["chat"] if a.extra["thread_ts"] == "1767600000.000100")
     assert [span.text for span in thread.spans] == [
@@ -176,25 +176,58 @@ def test_default_excludes_never_read_evaluation_material(dataset, sessions):
         assert not session.scalar(select(func.count()).select_from(Span).where(Span.text.contains(SECRET)))
 
 
-def test_manifest_paths_cannot_escape_or_reach_evaluation_folders(dataset):
-    write(dataset / "artifacts" / "manifest.json", json.dumps({"artifacts": [
-        {"id": "doc-1", "type": "chat_thread", "paths": ["docs/design.md"], "acl": {"visibility": "public"},
-         "title": "Design thread"},
-        {"id": "leak", "type": "document", "paths": ["answer_key/answers.md"]},
-        {"id": "escape", "type": "document", "paths": ["../answer_key/key.json"]},
-    ]}))
+def test_manifest_defines_artifacts_and_cannot_reach_evaluation_folders(dataset):
+    write(dataset / "artifacts" / "email" / "budget" / "02.eml",
+          "From: Bo <bo@example.com>\nSubject: Re: Budget freeze\nDate: Tue, 13 Jan 2026 10:00:00 +0000\n"
+          "Message-ID: <b2@example.com>\n\nAcknowledged.\n")
+    (dataset / "artifacts" / "email" / "budget.eml").replace(dataset / "artifacts" / "email" / "budget" / "01.eml")
+    rows = [
+        {"artifact_id": "ART-1", "type": "email_thread", "source_system": "email", "native_id": "",
+         "files": ["artifacts/email/budget/01.eml", "artifacts/email/budget/02.eml"], "created_at": "2026-01-12",
+         "author": "ana@example.com", "acl": {"visibility": "internal", "groups": []}},
+        {"artifact_id": "ART-2", "type": "ticket", "source_system": "tickets", "native_id": "OPS-1",
+         "files": ["artifacts/jira/jira_export.csv"], "created_at": "2026-01-10",
+         "acl": {"visibility": "restricted", "groups": []}},
+        {"artifact_id": "ART-3", "type": "hr_export", "source_system": "hris", "native_id": "",
+         "files": ["artifacts/hr/hr_export.csv"], "created_at": "2026-01-31",
+         "acl": {"visibility": "restricted", "groups": ["hr"]}},
+        {"artifact_id": "ART-4", "type": "chat_thread", "source_system": "slack", "native_id": "",
+         "files": ["artifacts/slack/platform/2026-01-05.json"], "created_at": "2026-01-05",
+         "acl": {"visibility": "internal", "groups": ["platform"]}},
+        {"artifact_id": "ART-5", "type": "db_record", "source_system": "mongodb:incidents", "native_id": "65b",
+         "files": ["seeds/mongo/incidents.json"], "created_at": "2026-01-16",
+         "acl": {"visibility": "internal", "groups": []}},
+        {"artifact_id": "LEAK", "type": "document", "files": ["artifacts/answer_key/answers.md"]},
+        {"artifact_id": "ESCAPE", "type": "document", "files": ["../answer_key/key.json"]},
+    ]
+    write(dataset / "artifacts" / "_manifest.jsonl", "\n".join(json.dumps(row) for row in rows))
     loaded = FolderConnector(dataset / "artifacts").load()
-    design = next(a for a in loaded.artifacts if a.native_location == ["docs/design.md"])
-    assert (design.native_id, design.type, design.title, design.acl.visibility) == (
-        "doc-1", "chat", "Design thread", "public")
-    assert any("outside the import folder" in warning for warning in loaded.warnings)
+    by_id = {artifact.native_id: artifact for artifact in loaded.artifacts}
+    thread = by_id["ART-1"]
+    assert (thread.type, thread.title, thread.author) == ("email", "Budget freeze", "ana@example.com")
+    assert [span.text for span in thread.spans] == ["We are freezing the vendor budget until March.", "Acknowledged."]
+    assert thread.created_at == datetime(2026, 1, 12, 10, tzinfo=timezone.utc)
+    assert by_id["ART-2"].acl == Acl() and by_id["ART-2"].title.startswith("OPS-1")
+    assert by_id["ART-3"].acl == Acl(visibility="restricted", groups=["hr"])
+    # Both platform threads on the listed day file belong to the entry.
+    assert len(by_id["ART-4"].spans) == 4 and by_id["ART-4"].acl.groups == ["platform"]
+    # Unlisted evidence stays importable but restricted.
+    unlisted = [artifact for artifact in loaded.artifacts if not artifact.native_id.startswith("ART-")]
+    assert unlisted and all(artifact.acl == Acl() for artifact in unlisted)
+    assert "LEAK" not in by_id and "ESCAPE" not in by_id
+    assert sum("Manifest path rejected" in warning for warning in loaded.warnings) == 2
     assert all(SECRET not in span.text for artifact in loaded.artifacts for span in artifact.spans)
+
+    seeds = FolderConnector(dataset / "seeds" / "mongo", manifest=dataset / "artifacts" / "_manifest.jsonl")
+    records = {artifact.native_id: artifact for artifact in seeds.load_mongo_seeds().artifacts}
+    assert records["ART-5"].acl.visibility == "internal" and records["incidents.json#65a"].acl == Acl()
 
 
 def test_mongo_seeds_convert_extended_json_and_default_to_restricted(dataset):
     loaded = FolderConnector(dataset / "seeds" / "mongo").load_mongo_seeds()
     outage, secret = loaded.artifacts
-    assert (outage.source_system, outage.type, outage.native_id) == ("mongo", "incidents", "incidents.json#65a")
+    assert (outage.source_system, outage.type, outage.native_id) == ("mongodb:incidents", "db_record",
+                                                                      "incidents.json#65a")
     assert outage.created_at == datetime(2026, 1, 15, tzinfo=timezone.utc)
     assert outage.acl.visibility == "internal" and secret.acl == Acl()
     assert "Cache nodes evicted hot keys." in outage.spans[0].text
@@ -224,9 +257,9 @@ def test_cli_imports_folder_and_seeds_together(dataset, sessions, monkeypatch, c
     assert main(["folder", str(dataset / "artifacts"), "--workspace", "w", "--mongo-seeds",
                  str(dataset / "seeds" / "mongo"), "--exclude", "private", "--no-embeddings"]) == 0
     out = capsys.readouterr().out
-    assert "chat: 3 artifacts" in out and "incidents: 2 artifacts" in out and "excluded: answer_key" in out
+    assert "chat: 3 artifacts" in out and "db_record: 2 artifacts" in out and "excluded: answer_key" in out
     with sessions() as session:
-        assert session.scalar(select(func.count()).select_from(Artifact).where(Artifact.source_system == "mongo")) == 2
+        assert session.scalar(select(func.count()).select_from(Artifact).where(Artifact.source_system.startswith("mongodb:"))) == 2
         assert not session.scalar(select(func.count()).select_from(Span).where(Span.text.contains("Excluded by")))
 
 

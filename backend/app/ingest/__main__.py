@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from app.connectors.folder import ALWAYS_EXCLUDED, FolderConnector, FolderImport
+from app.connectors.folder import ALWAYS_EXCLUDED, FolderConnector, FolderImport, find_manifest
 
 
 def _embedder(disabled: bool):
@@ -52,8 +52,10 @@ def import_folder(args) -> int:
     else:
         loads.append((str(path), FolderConnector(path, args.exclude).load()))
         if args.mongo_seeds:
+            # The evidence folder's manifest also describes seed records (identity, dates and ACLs).
             seeds = Path(args.mongo_seeds)
-            loads.append((str(seeds), FolderConnector(seeds, args.exclude).load_mongo_seeds()))
+            loads.append((str(seeds), FolderConnector(seeds, args.exclude, manifest=find_manifest(path.resolve()))
+                          .load_mongo_seeds()))
 
     embedder = _embedder(args.no_embeddings)
     for location, loaded in loads:
@@ -73,6 +75,8 @@ def import_folder(args) -> int:
             print(f"    {kind}: {totals[kind]} artifacts, {sum(len(a.spans) for a in loaded.artifacts if a.type == kind)} spans")
         for skipped in loaded.skipped:
             print(f"  excluded: {skipped}")
+        if loaded.unlisted:
+            print(f"  not in manifest, imported as restricted: {', '.join(loaded.unlisted)}")
         for warning in loaded.warnings:
             print(f"  warning: {warning}")
     return 0
