@@ -12,6 +12,7 @@ from app.api.github_webhook import router as github_webhook_router
 from app.api.dashboard import router as dashboard_router
 from app.api.decisions import router as decisions_router
 from app.api.monitor import router as monitor_router
+from app.api.onboarding import router as onboarding_router
 from app.api.sources import router as sources_router
 from app.config import get_settings
 from app.db.session import engine
@@ -29,6 +30,7 @@ app.include_router(evaluation_router)
 app.include_router(monitor_router)
 app.include_router(decisions_router)
 app.include_router(dashboard_router)
+app.include_router(onboarding_router)
 app.include_router(sources_router)
 app.include_router(analogy_router)
 app.include_router(github_webhook_router)

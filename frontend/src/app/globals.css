@@ -73,3 +73,5 @@ a.card{text-decoration:none;min-height:150px}
 .decline{background:#33280f;border:1px solid #8e6a1e;border-radius:12px;padding:16px;color:#ffe3a6}
 .bridge-chip{display:inline-block;margin:2px 6px 2px 0;padding:4px 10px;border-radius:999px;background:#33280f;border:1px solid #8e6a1e;color:#ffe3a6;font-size:13px}
 .monitor-link{color:#69ddc1 !important;text-decoration:underline !important}
+.graph-wrap{overflow:auto;max-height:80vh}
+.plain{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:4px}
