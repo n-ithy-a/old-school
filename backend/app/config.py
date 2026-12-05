@@ -9,7 +9,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     database_url: str = "postgresql+psycopg://echo:echo@localhost:5432/echo"
-    mongo_url: str = "mongodb://localhost:27017"
+    # Echo's MongoDB container is published on 27018 so it never collides with a locally installed MongoDB.
+    mongo_url: str = "mongodb://localhost:27018"
 
     # Gemini is the only LLM provider: extraction, record linking and Ask.
     gemini_api_key: str | None = None

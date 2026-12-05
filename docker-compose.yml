@@ -17,7 +17,7 @@ services:
   mongo:
     image: mongo:7
     ports:
-      - "27017:27017"
+      - "27018:27017"
     volumes:
       - echo_mongo:/data/db
   backend:
