@@ -32,10 +32,14 @@ class Evidence:
     text: str
     date: datetime | None
     speaker: str | None
+    url: str | None = None  # a link to the original, e.g. the GitHub issue
 
     def citation(self, quote: str) -> dict:
-        return {"span_id": self.id, "artifact_id": self.artifact_id, "title": self.title, "file": self.file,
+        cite = {"span_id": self.id, "artifact_id": self.artifact_id, "title": self.title, "file": self.file,
                 "locator": self.locator, "quote": quote, "date": self.date, "speaker": self.speaker}
+        if self.url:
+            cite["url"] = self.url
+        return cite
 
 
 def words(text: str) -> list[str]:
@@ -113,7 +117,7 @@ class WorkspaceRetrieval:
         if self.as_of is not None and (available is None or available > self.as_of):
             return None
         return Evidence(span.id, artifact.id, metadata["title"], span.file, span.locator, span.text,
-                        available, span.speaker or metadata.get("author"))
+                        available, span.speaker or metadata.get("author"), metadata.get("url"))
 
     def get(self, span_ids: set[str]) -> dict[str, Evidence]:
         if not span_ids:

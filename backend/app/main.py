@@ -9,6 +9,7 @@ from app.api.ask import router as ask_router
 from app.api.evaluation import router as evaluation_router
 from app.api.extraction import router as extraction_router
 from app.api.github_webhook import router as github_webhook_router
+from app.api.github_issues import router as github_issues_router
 from app.api.dashboard import router as dashboard_router
 from app.api.decisions import router as decisions_router
 from app.api.monitor import router as monitor_router
@@ -34,6 +35,7 @@ app.include_router(onboarding_router)
 app.include_router(sources_router)
 app.include_router(analogy_router)
 app.include_router(github_webhook_router)
+app.include_router(github_issues_router)
 
 
 @app.get("/health")

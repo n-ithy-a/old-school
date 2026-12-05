@@ -281,7 +281,7 @@ class AnalogyEngine:
     def _save(self, problem: str, candidate: Candidate, match: LinkedAnalog, score: float,
               sources: list[Citation]) -> dict:
         item_by_id = {item.id: item for item in candidate.evidence}
-        citations = [{**item_by_id[span_id].citation(quote), "url": candidate.links.get(span_id)}
+        citations = [{**item_by_id[span_id].citation(quote), "url": candidate.links.get(span_id) or item_by_id[span_id].url}
                      for span_id, quote in dict.fromkeys((cite.span_id, cite.quote) for cite in sources)]
         identifier = stable_id(self.workspace_id, "analogy", (self.delivery.current_issue_url if self.delivery else "ui"),
                                problem, candidate.node.id)
