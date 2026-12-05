@@ -110,7 +110,7 @@ def dataset(tmp_path):
     write(artifacts / "_work" / "scratch.md", SECRET)
     write(artifacts / "private" / "skip.md", "Excluded by the user.")
     write(root / "answer_key" / "key.json", json.dumps({"answer": SECRET}))
-    write(root / "seeds" / "mongo" / "incidents.json", json.dumps([
+    write(root / "seeds" / "mongo" / "ops.incidents.json", json.dumps([
         {"_id": {"$oid": "65a"}, "title": "Cache outage", "created_at": {"$date": "2026-01-15T00:00:00Z"},
          "summary": "Cache nodes evicted hot keys.", "acl": {"visibility": "internal"}},
         {"_id": {"$oid": "65b"}, "title": "Secret incident", "summary": "No ACL so restricted."},
@@ -145,7 +145,8 @@ def test_every_source_type_produces_spans(dataset):
     assert thread.native_location == ["slack/platform/2026-01-05.json", "slack/platform/2026-01-06.json"]
     assert thread.spans[0].speaker == "Ana Diaz" and thread.spans[0].ts == timestamp("1767600000.000100")
     private = next(a for a in by_type["chat"] if a.extra["channel"] == "leadership")
-    assert private.acl == Acl(visibility="restricted", groups=["slack:leadership"])
+    # Groups only come from a manifest, so a private channel without one is readable by nobody.
+    assert private.acl == Acl()
     planning = next(a for a in by_type["meeting"] if "planning" in a.native_id)
     assert planning.title == "Planning sync"
     assert planning.native_location == ["meetings/2026-01-20_planning.vtt", "meetings/2026-01-20_planning_notes.md"]
@@ -193,8 +194,8 @@ def test_manifest_defines_artifacts_and_cannot_reach_evaluation_folders(dataset)
         {"artifact_id": "ART-4", "type": "chat_thread", "source_system": "slack", "native_id": "",
          "files": ["artifacts/slack/platform/2026-01-05.json"], "created_at": "2026-01-05",
          "acl": {"visibility": "internal", "groups": ["platform"]}},
-        {"artifact_id": "ART-5", "type": "db_record", "source_system": "mongodb:incidents", "native_id": "65b",
-         "files": ["seeds/mongo/incidents.json"], "created_at": "2026-01-16",
+        {"artifact_id": "ART-5", "type": "db_record", "source_system": "mongodb:ops.incidents", "native_id": "65b",
+         "files": ["seeds/mongo/ops.incidents.json"], "created_at": "2026-01-16",
          "acl": {"visibility": "internal", "groups": []}},
         {"artifact_id": "LEAK", "type": "document", "files": ["artifacts/answer_key/answers.md"]},
         {"artifact_id": "ESCAPE", "type": "document", "files": ["../answer_key/key.json"]},
@@ -219,16 +220,17 @@ def test_manifest_defines_artifacts_and_cannot_reach_evaluation_folders(dataset)
 
     seeds = FolderConnector(dataset / "seeds" / "mongo", manifest=dataset / "artifacts" / "_manifest.jsonl")
     records = {artifact.native_id: artifact for artifact in seeds.load_mongo_seeds().artifacts}
-    assert records["ART-5"].acl.visibility == "internal" and records["incidents.json#65a"].acl == Acl()
+    assert records["ART-5"].acl.visibility == "internal" and records["ops.incidents#65a"].acl == Acl()
 
 
 def test_mongo_seeds_convert_extended_json_and_default_to_restricted(dataset):
     loaded = FolderConnector(dataset / "seeds" / "mongo").load_mongo_seeds()
     outage, secret = loaded.artifacts
-    assert (outage.source_system, outage.type, outage.native_id) == ("mongodb:incidents", "db_record",
-                                                                      "incidents.json#65a")
+    assert (outage.source_system, outage.type, outage.native_id) == (
+        "mongodb:ops.incidents", "db_record", "ops.incidents#65a")
     assert outage.created_at == datetime(2026, 1, 15, tzinfo=timezone.utc)
-    assert outage.acl.visibility == "internal" and secret.acl == Acl()
+    # An inline acl field grants nothing: without a manifest every seed document is restricted.
+    assert outage.acl == Acl() and secret.acl == Acl()
     assert "Cache nodes evicted hot keys." in outage.spans[0].text
 
 
