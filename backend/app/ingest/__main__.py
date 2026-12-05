@@ -40,7 +40,19 @@ def main() -> None:
     check.add_argument("--workspace", required=True)
     check.add_argument("--artifact", help="Limit scanning to one imported artifact ID or native ID")
     check.add_argument("--max-batches", type=int, default=50, help="Maximum evidence batches sent to the model")
+    github = commands.add_parser("github", help="Sync GitHub issues (GITHUB_REPO) into a workspace")
+    github.add_argument("--workspace", required=True)
+    github.add_argument("--full", action="store_true", help="Ignore the stored cursor and re-read every issue")
+    github.add_argument("--no-follow-up", action="store_true", help="Skip extraction and the premise monitor")
+    github.add_argument("--no-embeddings", action="store_true")
     args = parser.parse_args()
+
+    if args.command == "github":
+        from app.jobs.github_sync import sync_workspace
+
+        print(json.dumps(sync_workspace(args.workspace, full=args.full, follow_up=not args.no_follow_up,
+                                        embedder=None if args.no_embeddings else FastEmbedder()), default=str))
+        return
 
     if args.command == "monitor" or (args.command == "folder" and args.monitor):
         client = LLMClient(SessionLocal)

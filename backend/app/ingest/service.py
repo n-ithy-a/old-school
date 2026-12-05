@@ -95,10 +95,17 @@ class WorkspaceEvidence:
         self.session.flush()
         return impact.counts()
 
+    def write_one(self, artifact_id: str, source_id: str, artifact: CanonicalArtifact, embedder: Embedder | None,
+                  stats: ImportStats, *, extra: dict | None = None) -> None:
+        """Write one artifact under an explicit ID (e.g. a GitHub issue updating its folder-imported copy)."""
+        self._write_artifact(source_id, artifact, embedder, stats, artifact_id=artifact_id, extra=extra)
+
     def _write_artifact(self, source_id: str, artifact: CanonicalArtifact, embedder: Embedder | None,
-                        stats: ImportStats) -> None:
-        artifact_id = self.artifact_id(source_id, artifact)
-        digest = hashlib.sha256(artifact.model_dump_json().encode()).hexdigest()
+                        stats: ImportStats, *, artifact_id: str | None = None, extra: dict | None = None) -> None:
+        artifact_id = artifact_id or self.artifact_id(source_id, artifact)
+        text_hash = hashlib.sha256(artifact.model_dump_json().encode()).hexdigest()
+        content = artifact.model_dump_json() + (json.dumps(extra, sort_keys=True) if extra else "")
+        digest = hashlib.sha256(content.encode()).hexdigest()
         current = self.session.get(Artifact, (self.workspace_id, artifact_id))
         existing = list(self.session.scalars(select(Span).where(
             Span.workspace_id == self.workspace_id, Span.artifact_id == artifact_id,
@@ -108,9 +115,20 @@ class WorkspaceEvidence:
         if current and current.content_hash == digest and (embedder is None or all(s.embedding is not None for s in existing)):
             stats.unchanged += 1
             return
-        if current and current.content_hash != digest:
+        previous = (current.metadata_json or {}) if current else {}
+        # Metadata-only changes (labels, open/closed state) keep derived records; text changes invalidate them.
+        text_changed = current is not None and current.content_hash != digest and (
+            previous.get("text_hash") != text_hash if extra and previous.get("text_hash") else True)
+        if text_changed:
             plan(self.session, self.workspace_id, artifact_id).invalidate(self.session, self.workspace_id)
-        metadata = artifact.model_dump(mode="json", exclude={"spans"})
+        metadata = {**artifact.model_dump(mode="json", exclude={"spans"}), **(extra or {})}
+        if extra:
+            # Each text change is a new version of the artifact's spans; earlier versions are listed by hash.
+            version = int(previous.get("version", 1)) + (1 if text_changed else 0)
+            history = list(previous.get("versions", []))
+            if text_changed and previous.get("text_hash"):
+                history = (history + [previous["text_hash"]])[-20:]
+            metadata.update(text_hash=text_hash, version=version, versions=history)
         if current is None:
             current = Artifact(workspace_id=self.workspace_id, id=artifact_id, source_id=source_id)
             self.session.add(current)

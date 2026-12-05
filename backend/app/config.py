@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     echo_review_origin: str = "http://localhost:3000"
     github_webhook_secret: str | None = None
     github_token: str | None = None
+    # GitHub issues as evidence: the repo to follow (owner/name) and the background sync interval.
+    github_repo: str | None = None
+    github_sync_minutes: float = 5
     github_analogy_repos: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
     @property
