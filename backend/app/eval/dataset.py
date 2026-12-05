@@ -103,9 +103,8 @@ class Dataset:
             key: tuple(ref for row in entries if (ref := _reveal(row)).files and normalized(ref.quote))
             for key, entries in raw.items()
         }
+        # The eval reads answer_key/ only. Alert targets are matched by their cited evidence (see scoring).
         self.titles = {}
-        for path in sorted((root / "world").glob("*.json")):
-            self._collect_titles(read(path))
 
     def _collect_titles(self, data, fallback=None):
         if isinstance(data, dict):

@@ -1,0 +1,4 @@
+[
+  {"id": "CB1", "name": "clinic-ops", "is_private": false, "purpose": {"value": "Sterilisation, equipment and clinic logistics"}, "members": ["UB1", "UB2"]},
+  {"id": "CB2", "name": "front-desk", "is_private": false, "purpose": {"value": "Reception, bookings and patient queues"}, "members": ["UB1", "UB3"]}
+]

@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     gemini_judge_model: str = "gemini-3.5-flash"
     gemini_analogy_model: str = "gemini-3.5-flash-lite"
     # Comma-separated models tried in order when a model's daily free-tier quota is exhausted.
-    gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-3-flash-preview,gemma-4-31b-it"
+    gemini_fallback_models: str = "gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-3-flash-preview,gemma-4-31b-it,gemma-4-26b-a4b-it"
     # Calls per minute per model (0 disables pacing); 429 waits longer than the maximum are raised.
     gemini_requests_per_minute: float = 14
     gemini_max_retry_wait: float = 300

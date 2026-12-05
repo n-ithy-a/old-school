@@ -22,11 +22,11 @@ class FolderConnector:
         if root.is_symlink() or root.is_junction():
             raise ValueError("evidence root must be a real directory")
         self.root = root.resolve(strict=True)
-        if not self.root.is_dir() or self.root.name.casefold() in {"answer_key", "world"}:
+        if not self.root.is_dir() or self.root.name.casefold() in {"answer_key", "world", "_work"}:
             raise ValueError("select the evidence directory")
-        if any(part.casefold() in {"answer_key", "world"} for part in self.root.parts):
+        if any(part.casefold() in {"answer_key", "world", "_work"} for part in self.root.parts):
             raise ValueError("evaluation data cannot be ingested")
-        if any((self.root / name).exists() for name in ("artifacts", "answer_key", "world")):
+        if any((self.root / name).exists() for name in ("artifacts", "answer_key", "world", "_work")):
             raise ValueError("select the artifacts directory or a standalone evidence directory")
         self.exclude = tuple(PurePosixPath(item.replace("\\", "/")).as_posix().rstrip("/") for item in exclude)
         self.mongo_seeds = mongo_seeds
@@ -36,7 +36,7 @@ class FolderConnector:
         item = PurePosixPath(raw.replace("\\", "/"))
         parts = item.parts[1:] if item.parts and item.parts[0] == "artifacts" else item.parts
         if not parts or item.is_absolute() or any(
-            part in {".", ".."} or ":" in part or part.casefold() in {"world", "answer_key"} for part in parts
+            part in {".", ".."} or ":" in part or part.casefold() in {"world", "answer_key", "_work"} for part in parts
         ):
             raise ValueError("path outside evidence scope")
         rel = PurePosixPath(*parts).as_posix()
@@ -70,13 +70,13 @@ class FolderConnector:
 
         rows = []
         for folder, dirs, files in self.root.walk():
-            dirs[:] = sorted(name for name in dirs if name.casefold() not in {"answer_key", "world"}
+            dirs[:] = sorted(name for name in dirs if name.casefold() not in {"answer_key", "world", "_work"}
                              and not (folder / name).is_symlink() and not (folder / name).is_junction())
             for name in sorted(files):
                 path = folder / name
                 rel = path.relative_to(self.root).as_posix()
                 if self.mongo_seeds:
-                    if path.suffix.lower() == ".json":
+                    if path.suffix.lower() == ".json" and path.name.casefold() != "readme.json":
                         rows.append({"files": [rel], "artifact_id": rel, "type": "db_record",
                                      "source_system": "mongodb", "standalone": True})
                     continue
@@ -134,7 +134,8 @@ class FolderConnector:
                             continue
                         selected = [messages for root, messages in threads.items()
                                     if root == native or re.search(rf"(?<![0-9.]){re.escape(root)}(?![0-9.])", native)]
-                        if not selected and file_counts[rel] == 1 and len(threads) == 1:
+                        # A day file owned by one manifest entry with no thread ID is that whole conversation.
+                        if not selected and file_counts[rel] == 1 and (len(threads) == 1 or not row.get("native_id")):
                             selected = list(threads.values())
                         if not selected and threads:
                             raise ValueError("could not identify the Slack thread")

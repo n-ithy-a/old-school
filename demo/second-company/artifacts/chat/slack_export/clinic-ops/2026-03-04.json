@@ -1,0 +1,4 @@
+[
+  {"type": "message", "user": "UB1", "text": "Decision: we go with Steamline for the autoclave contract. Their sterilisation cycle is 22 minutes, which keeps us at 40 instrument trays per day.", "ts": "1772611200.000100", "thread_ts": "1772611200.000100"},
+  {"type": "message", "user": "UB2", "text": "Agreed. It only works if Steamline keeps the 48-hour repair guarantee in the contract.", "ts": "1772611500.000200", "thread_ts": "1772611200.000100"}
+]

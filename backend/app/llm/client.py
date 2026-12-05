@@ -161,7 +161,7 @@ class LLMClient:
                 text, usage = self._gemini(api_key, candidate, system, prompt, schema, max_tokens)
                 return text, usage, candidate
             except LLMProviderError as error:
-                if error.status_code not in {404, 429}:
+                if error.status_code not in {404, 429, 503}:
                     raise
                 _EXHAUSTED.add(candidate)
                 last_error = error
@@ -201,9 +201,10 @@ class LLMClient:
                 limited += 1
                 time.sleep(delay + 1)
                 continue
-            if response.status_code in {408, 500, 502, 503, 504} and failures < self.retries:
+            # Overloaded models (503) usually recover within a minute: retry longer than other errors.
+            if response.status_code in {408, 500, 502, 503, 504} and failures < (6 if response.status_code == 503 else self.retries):
                 failures += 1
-                time.sleep(min(2 ** failures, 8))
+                time.sleep(min(2 ** failures, 30))
                 continue
             invalid = response.status_code in {400, 401, 403} and "api key" in response.text.lower()
             raise LLMProviderError(response.status_code, invalid_api_key=invalid)

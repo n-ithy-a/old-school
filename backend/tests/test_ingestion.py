@@ -29,11 +29,11 @@ def test_manifest_isolates_shared_threads_and_never_reads_evaluation_data(tmp_pa
     write(root / day2, json.dumps([
         {"ts": "1767312000.001", "thread_ts": "1767225600.001", "text": "Reply to A"},
     ]))
-    for folder in ("world", "answer_key"):
+    for folder in ("world", "answer_key", "_work"):
         write(tmp_path / folder / "secret.txt", "evaluation-only")
     write(root / "_manifest.jsonl", "\n".join(json.dumps(row) for row in [
         {"artifact_id": "a", "type": "chat_thread", "native_id": "1767225600.001",
-         "files": [day1, day2, "../answer_key/secret.txt", "../world/secret.txt"],
+         "files": [day1, day2, "../answer_key/secret.txt", "../world/secret.txt", "../_work/secret.txt"],
          "acl": {"visibility": "internal"}},
         {"artifact_id": "b", "type": "chat_thread", "native_id": "1767225600.002",
          "files": [day1], "acl": {"visibility": "restricted", "groups": ["finance"]}},
@@ -41,7 +41,7 @@ def test_manifest_isolates_shared_threads_and_never_reads_evaluation_data(tmp_pa
     original_open = Path.open
 
     def guard(path, *args, **kwargs):
-        assert not {"answer_key", "world"}.intersection(path.resolve().parts)
+        assert not {"answer_key", "world", "_work"}.intersection(path.resolve().parts)
         return original_open(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", guard)

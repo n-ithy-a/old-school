@@ -1,0 +1,4 @@
+[
+  {"key": "EQ-11", "title": "Autoclave 2 door seal failure", "body": "Autoclave 2 stopped mid-cycle. Steamline engineer fixed the door seal within 36 hours.", "user": {"login": "maya"}, "created_at": "2026-04-02T07:00:00Z", "state": "closed"},
+  {"key": "EQ-12", "title": "Autoclave 1 pressure fault", "body": "Pressure fault on autoclave 1. Steamline says the engineer can come in 6 business days.", "user": {"login": "maya"}, "created_at": "2026-06-03T07:00:00Z", "state": "open"}
+]
