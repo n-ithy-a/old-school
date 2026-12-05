@@ -37,6 +37,19 @@ Measurements from the verified Groq run. `120b` is the main model; `20b` is the 
 
 For the SCN-10 analogy request, Echo matched **Ghost ETAs after releases** with score `0.7768`; signature bridge and ETA-103 source citation were returned. The three model calls used 2,964 tokens total and took about 13.4 seconds.
 
+## Live GitHub update
+
+> **Status: not yet run.** This step needs `GITHUB_TOKEN`, `GITHUB_REPO` and `GITHUB_WEBHOOK_SECRET` in `.env`. The text below is the planned issue; replace this note with the observed result after the first run.
+
+The per-carrier partition decision (PLAT-101) assumes "Current carrier count is 312, the cluster cap is 500 partitions." A new issue contradicts it:
+
+- **Title:** `Carrier onboarding will exceed the 500-partition cap`
+- **Body:** `Partnerships signed 240 new regional carriers this quarter, so we will have 552 carriers by March. With one partition per carrier on shipment-events, that is above the cluster cap of 500 partitions.`
+
+1. Open the issue in the GitHub repository (no header line; it is a native issue).
+2. The webhook delivers it within seconds (or press **Sync now** on `/sources` as an admin).
+3. Open `/decisions`: the partition decision turns **At Risk**, and the alert cites the new issue with a GitHub icon and an "Open issue on GitHub" link.
+
 ## Known gaps / next steps
 
 - The Ask **As of** price question declined, although the decision page correctly changes from Holding on July 1 to At Risk from July 15. Use the decision date filter to demonstrate the verified historical change; do not promise a historical Ask price answer.

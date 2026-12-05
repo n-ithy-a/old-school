@@ -152,6 +152,29 @@ Use the returned workspace ID and add a review token for it as described above. 
 
 Analogy explanations use `GROQ_MODEL_MAIN` by default. Echo independently checks the explanation against its cited spans before showing it.
 
+## GitHub issues
+
+Echo can follow one GitHub repository's issues as evidence. Each issue (open or closed) becomes one artifact with spans at `title`, `body` and `comments[i]`; labels, state and the issue link are kept as metadata, and citations link back to the issue.
+
+1. Create a fine-grained token for the repository with **Issues: read and write** (write is only needed for seeding) and **Metadata: read**. In `.env` set `GITHUB_TOKEN`, `GITHUB_REPO=owner/name`, a random `GITHUB_WEBHOOK_SECRET`, and optionally `GITHUB_SYNC_MINUTES` (default 5).
+2. Seed the dataset's 18 issues. Each body and comment gets a one-line header such as `<!-- echo:key=PLAT-101 author=dano created=2025-10-14T15:05:00+00:00 -->`; the text after it is byte-identical to the original, and Echo uses the header for the original author and date. Re-running is safe (issues are found by their key).
+
+   ```powershell
+   python infra/seed_github.py --repo $env:GITHUB_REPO --dry-run   # prints the plan, no GitHub calls
+   python infra/seed_github.py --repo $env:GITHUB_REPO
+   ```
+
+3. Sync once into a workspace (this also makes the `github-sync` service follow it every `GITHUB_SYNC_MINUTES`). Issues already imported from `tickets/github_issues.json` are updated in place, not duplicated. Only changed issues are re-extracted and checked by the Premise Monitor.
+
+   ```powershell
+   docker compose up -d --no-build --force-recreate backend github-sync
+   docker compose exec -T backend python -m app.ingest github --workspace WORKSPACE_ID      # add --full to re-read everything
+   ```
+
+4. For live updates, add a webhook in the repository settings: Payload URL `http://<PUBLIC_HOST>:8000/webhooks/github`, content type `application/json`, the same secret as `GITHUB_WEBHOOK_SECRET`, and the events **Issues** and **Issue comments**. Unsigned or wrongly signed deliveries get 401; repeated deliveries (same `X-GitHub-Delivery`) are ignored.
+
+The `/sources` page shows a GitHub card with the repository, connection status, last sync and issue count; admins can press **Sync now**. Issues in a private repository are restricted to the `github:<owner/name>` group unless they update an existing folder-imported ticket, which keeps its ACL.
+
 ## Enable optional GitHub delivery
 
 Use a repository you control and a GitHub fine-grained personal access token with issue write permission for that repository. In `.env`, set `GITHUB_TOKEN`, choose a random `GITHUB_WEBHOOK_SECRET`, and set `GITHUB_ANALOGY_REPOS` to the repository policy. The numeric repository ID pins delivery to that repository. Map the imported artifact's native ID to the URL of the actual public historical issue that contains the fix.

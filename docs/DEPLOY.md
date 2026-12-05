@@ -44,6 +44,17 @@ docker compose -f docker-compose.prod.yml up -d --force-recreate backend
 
 No key rotation is performed by Echo. Ask returns source citations if the key is invalid or the daily limit is reached.
 
+## GitHub issues webhook
+
+GitHub must reach the API from the internet, so the webhook uses the EC2 public address, not `localhost`: Payload URL `http://<PUBLIC_HOST>:8000/webhooks/github` (the instance's public IP or DNS name; port 8000 must be open in the security group), content type `application/json`, secret = `GITHUB_WEBHOOK_SECRET`, events **Issues** and **Issue comments**. After setting `GITHUB_TOKEN`, `GITHUB_REPO` and `GITHUB_WEBHOOK_SECRET` in `.env`, recreate the API and the sync worker, then sync once:
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --force-recreate backend github-sync
+docker compose -f docker-compose.prod.yml exec -T backend python -m app.ingest github --workspace WORKSPACE_ID
+```
+
+The public IP changes when the instance is stopped and started; update the webhook URL then. GitHub's "Recent Deliveries" tab shows 202 for accepted events and 401 for a secret mismatch. Without the webhook, `github-sync` still picks up changes every `GITHUB_SYNC_MINUTES`.
+
 ## Update after code changes
 
 Re-run the Windows packaging and upload commands above, then on EC2:
