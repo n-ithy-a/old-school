@@ -6,14 +6,16 @@ from math import sqrt
 from uuid import uuid4
 
 from sqlalchemy import and_, select
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from app.db.evidence import Artifact, Span
-from app.db.graph import Edge, ExtractionRun, GlossaryEntry, Node, NodeSource
+from app.db.graph import Edge, ExtractionFailure, ExtractionRun, GlossaryEntry, Node, NodeSource
 from app.db.models import Workspace
 from app.extract.schemas import Assumption, Extraction, LinkDecision, Problem, Record
 from app.ingest.embeddings import Embedder
 from app.ingest.parse import timestamp
+from app.ingest.service import remove_derived
 from app.llm.client import LLMClient
 from app.llm.prompts import EXTRACT, LINK
 
@@ -59,8 +61,9 @@ class Extractor:
         self.workspace_id = workspace_id
         self.client = client
         self.embedder = embedder
+        self.failures: list[dict] = []
 
-    def extract(self, artifact_id: str) -> str:
+    def extract(self, artifact_id: str, retry_failed: bool = False) -> str:
         workspace = self.session.scalar(
             select(Workspace).where(Workspace.id == self.workspace_id).with_for_update(key_share=True)
         )
@@ -71,12 +74,19 @@ class Extractor:
             raise ValueError("Artifact belongs to another workspace or does not exist")
         model = self.client.settings.gemini_extraction_model
         key = _digest(artifact.content_hash, model, EXTRACT, json.dumps(EXTRACT_SCHEMA, sort_keys=True))
-        existing = self.session.scalar(select(ExtractionRun).where(
+        runs = list(self.session.scalars(select(ExtractionRun).where(
             ExtractionRun.workspace_id == self.workspace_id, ExtractionRun.artifact_id == artifact_id,
-            ExtractionRun.cache_key == key,
-        ))
-        if existing and existing.applied:
+        )))
+        existing = next((run for run in runs if run.cache_key == key), None)
+        failed = existing is not None and self.session.scalar(select(ExtractionFailure.id).where(
+            ExtractionFailure.workspace_id == self.workspace_id, ExtractionFailure.artifact_id == artifact_id,
+        ).limit(1)) is not None
+        if existing and existing.applied and not (retry_failed and failed):
             return "unchanged"
+        if any(run.applied for run in runs):
+            # A different model, prompt or schema, or a retry, replaces what earlier runs derived from this artifact.
+            remove_derived(self.session, self.workspace_id, artifact_id)
+            existing = None
 
         rows = list(self.session.scalars(select(Span).where(
             Span.workspace_id == self.workspace_id, Span.artifact_id == artifact_id,
@@ -84,24 +94,37 @@ class Extractor:
         acl = artifact.metadata_json["acl"]
         glossary = self._glossary(acl)
         batches = []
+        self.failures = []
         for spans in _batches(rows):
             payload = {"title": artifact.metadata_json["title"], "type": artifact.metadata_json["type"],
                        "approved_glossary": glossary, "spans": spans}
             output = self.client.structured(workspace_id=self.workspace_id, task="extract", system=EXTRACT,
                                             prompt=json.dumps(payload, ensure_ascii=False), schema=EXTRACT_SCHEMA,
                                             max_tokens=8192)
-            batch = Extraction.model_validate(output)
-            self._validate(batch, {span["id"]: span["text"] for span in spans})
-            batches.append(batch)
+            try:
+                batch = Extraction.model_validate(output)
+            except ValidationError as error:
+                self._fail(None, None, None, f"invalid extraction output: {error.error_count()} schema errors")
+                continue
+            batches.append(self._screen(batch, {span["id"]: span["text"] for span in spans}))
         for batch in batches:
             self._apply(artifact, batch, acl)
-        if existing is None:
-            existing = ExtractionRun(workspace_id=self.workspace_id, artifact_id=artifact_id, cache_key=key)
-            self.session.add(existing)
-        existing.output = {"batches": [batch.model_dump(mode="json") for batch in batches]}
-        existing.applied = True
+        run = ExtractionRun(workspace_id=self.workspace_id, artifact_id=artifact_id, cache_key=key)
+        self.session.add(run)
+        run.output = {"batches": [batch.model_dump(mode="json") for batch in batches]}
+        run.applied = True
+        for failure in self.failures:
+            self.session.add(ExtractionFailure(workspace_id=self.workspace_id, artifact_id=artifact_id,
+                                               cache_key=key, **failure))
         self.session.flush()
         return "extracted"
+
+    def _fail(self, kind: str | None, record, citation, reason: str) -> None:
+        self.failures.append({
+            "record_kind": kind, "record_title": getattr(record, "title", None) or getattr(record, "term", None),
+            "span_id": getattr(citation, "span_id", None), "quote": getattr(citation, "quote", None),
+            "reason": reason,
+        })
 
     def _glossary(self, acl: dict) -> list[dict]:
         statement = select(GlossaryEntry, Artifact).join(Artifact, and_(
@@ -110,26 +133,43 @@ class Extractor:
         return [{"term": entry.term, "concept": entry.normalized_concept}
                 for entry, artifact in self.session.execute(statement) if artifact.metadata_json["acl"] == acl][:100]
 
-    @staticmethod
-    def _validate(batch: Extraction, spans: dict[str, str]) -> None:
-        records = [record for group in RECORD_TYPES for record in getattr(batch, group)]
-        refs = [record.ref for record in records]
-        if len(refs) != len(set(refs)):
-            raise ValueError("Extraction returned duplicate record references")
-        decision_refs = {record.ref for record in batch.decisions}
-        assumption_refs = {record.ref for record in batch.assumptions}
-        for record in records + batch.glossary:
-            for citation in record.citations:
-                if citation.span_id not in spans or citation.quote not in spans[citation.span_id]:
-                    raise ValueError("Extraction referred to evidence outside its batch or quoted it inaccurately")
-            if isinstance(record, Assumption) and (
-                not set(record.decision_refs) <= decision_refs
-                or not set(record.depends_on_refs) <= assumption_refs - {record.ref}
-            ):
-                raise ValueError("Extraction returned an invalid graph reference")
-        for term in batch.glossary:
-            if not any(term.term.casefold() in citation.quote.casefold() for citation in term.citations):
-                raise ValueError("Glossary term does not appear in its citations")
+    def _screen(self, batch: Extraction, spans: dict[str, str]) -> Extraction:
+        """Drop records whose quotes are not exact text of a span in this batch, and log each drop.
+
+        The quote check stays strict: one bad citation drops the whole record, never just the citation.
+        """
+        kept: dict[str, list] = {}
+        refs: set[str] = set()
+        for group, kind in {**RECORD_TYPES, "glossary": "glossary"}.items():
+            kept[group] = []
+            for record in getattr(batch, group):
+                bad = next((citation for citation in record.citations
+                            if citation.span_id not in spans or citation.quote not in spans[citation.span_id]), None)
+                if bad is not None:
+                    reason = ("cited a span outside this batch" if bad.span_id not in spans
+                              else "quote is not exact text of the cited span")
+                    self._fail(kind, record, bad, reason)
+                elif kind == "glossary" and not any(record.term.casefold() in citation.quote.casefold()
+                                                    for citation in record.citations):
+                    self._fail(kind, record, record.citations[0], "glossary term does not appear in its quotes")
+                elif kind != "glossary" and record.ref in refs:
+                    self._fail(kind, record, None, f"duplicate record reference {record.ref}")
+                else:
+                    if kind != "glossary":
+                        refs.add(record.ref)
+                    kept[group].append(record)
+        decision_refs = {record.ref for record in kept["decisions"]}
+        assumption_refs = {record.ref for record in kept["assumptions"]}
+        assumptions = []
+        for record in kept["assumptions"]:
+            valid = {"decision_refs": [ref for ref in record.decision_refs if ref in decision_refs],
+                     "depends_on_refs": [ref for ref in record.depends_on_refs
+                                         if ref in assumption_refs - {record.ref}]}
+            if valid != {"decision_refs": record.decision_refs, "depends_on_refs": record.depends_on_refs}:
+                self._fail("assumption", record, None, "dropped links to records that were not kept")
+            assumptions.append(record.model_copy(update=valid))
+        kept["assumptions"] = assumptions
+        return Extraction(**kept)
 
     def _apply(self, artifact: Artifact, batch: Extraction, acl: dict) -> None:
         records = [(kind, record) for group, kind in RECORD_TYPES.items() for record in getattr(batch, group)]
@@ -197,7 +237,9 @@ class Extractor:
             if verdict != "different":
                 linked = closest.get(judged.candidate_id)
                 if linked is None:
-                    raise ValueError("Link judge selected a record outside its candidate set")
+                    # Treat an out-of-set answer as no match rather than guessing a link.
+                    self._fail(kind, record, None, "link judge chose a record outside its candidate set")
+                    verdict = "different"
         if linked is not None and verdict == "same":
             return linked
         node = Node(workspace_id=self.workspace_id, id=str(uuid4()),
@@ -227,8 +269,12 @@ class Extractor:
 
 
 def run_workspace(session_factory: Callable[[], Session], workspace_id: str, client: LLMClient,
-                  embedder: Embedder | None, since=None, until=None) -> dict[str, int]:
-    """Extract every artifact in date order. `since`/`until` optionally limit the run to a dated slice."""
+                  embedder: Embedder | None, since=None, until=None, retry_failed: bool = False) -> dict[str, int]:
+    """Extract every artifact in date order. `since`/`until` optionally limit the run to a dated slice.
+
+    Each artifact commits on its own, so a run that stops (for example on a daily quota) resumes where it left off.
+    `retry_failed` re-extracts artifacts whose last run dropped records.
+    """
     from datetime import datetime, timezone
 
     with session_factory() as session:
@@ -248,6 +294,6 @@ def run_workspace(session_factory: Callable[[], Session], workspace_id: str, cli
     result = {"extracted": 0, "unchanged": 0}
     for artifact_id in artifact_ids:
         with session_factory() as session, session.begin():
-            outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id)
+            outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id, retry_failed)
             result[outcome] += 1
     return result

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session
 
 from app.connectors.base import CanonicalArtifact, CanonicalPerson, iso
 from app.db.evidence import Artifact, Person, Span
-from app.db.graph import Edge, ExtractionRun, GlossaryEntry, Node, NodeSource
-from app.db.models import Workspace
+from app.db.graph import Edge, ExtractionFailure, ExtractionRun, GlossaryEntry, Node, NodeSource
+from app.db.models import LLMUsage, Workspace
 from app.ingest.embeddings import Embedder
 
 EMBED_BATCH = 64
@@ -104,26 +104,51 @@ class WorkspaceEvidence:
 
     def _invalidate(self, artifact: Artifact) -> None:
         """Remove spans of a replaced artifact and every graph record or glossary entry derived from them."""
-        ws = self.workspace_id
-        span_ids = set(self.session.scalars(select(Span.id).where(Span.workspace_id == ws,
-                                                                  Span.artifact_id == artifact.id)))
-        node_ids = set(self.session.scalars(select(NodeSource.node_id).where(
-            NodeSource.workspace_id == ws, NodeSource.span_id.in_(span_ids))))
-        edges = [edge.id for edge in self.session.scalars(select(Edge).where(Edge.workspace_id == ws))
-                 if edge.src_node_id in node_ids or edge.dst_node_id in node_ids
-                 or span_ids & set(edge.evidence_span_ids)]
-        glossary = [entry.id for entry in self.session.scalars(select(GlossaryEntry).where(GlossaryEntry.workspace_id == ws))
-                    if entry.artifact_id == artifact.id
-                    or span_ids & {example.get("span_id") for example in entry.examples}]
-        statements = [
-            delete(Edge).where(Edge.workspace_id == ws, Edge.id.in_(edges)),
-            delete(NodeSource).where(NodeSource.workspace_id == ws, or_(
-                NodeSource.node_id.in_(node_ids), NodeSource.span_id.in_(span_ids))),
-            delete(Node).where(Node.workspace_id == ws, Node.id.in_(node_ids)),
-            delete(GlossaryEntry).where(GlossaryEntry.workspace_id == ws, GlossaryEntry.id.in_(glossary)),
-            delete(ExtractionRun).where(ExtractionRun.workspace_id == ws, ExtractionRun.artifact_id == artifact.id),
-            delete(Span).where(Span.workspace_id == ws, Span.artifact_id == artifact.id),
-        ]
-        for statement in statements:
-            self.session.execute(statement)
+        remove_derived(self.session, self.workspace_id, artifact.id)
+        self.session.execute(delete(Span).where(Span.workspace_id == self.workspace_id,
+                                                Span.artifact_id == artifact.id))
         self.session.flush()
+
+
+def remove_derived(session: Session, workspace_id: str, artifact_id: str) -> None:
+    """Delete records, edges, glossary entries, runs and failures derived from one artifact. Evidence stays."""
+    ws = workspace_id
+    span_ids = set(session.scalars(select(Span.id).where(Span.workspace_id == ws, Span.artifact_id == artifact_id)))
+    node_ids = set(session.scalars(select(NodeSource.node_id).where(
+        NodeSource.workspace_id == ws, NodeSource.span_id.in_(span_ids))))
+    edges = [edge.id for edge in session.scalars(select(Edge).where(Edge.workspace_id == ws))
+             if edge.src_node_id in node_ids or edge.dst_node_id in node_ids
+             or span_ids & set(edge.evidence_span_ids)]
+    glossary = [entry.id for entry in session.scalars(select(GlossaryEntry).where(GlossaryEntry.workspace_id == ws))
+                if entry.artifact_id == artifact_id
+                or span_ids & {example.get("span_id") for example in entry.examples}]
+    for statement in [
+        delete(Edge).where(Edge.workspace_id == ws, Edge.id.in_(edges)),
+        delete(NodeSource).where(NodeSource.workspace_id == ws, or_(
+            NodeSource.node_id.in_(node_ids), NodeSource.span_id.in_(span_ids))),
+        delete(Node).where(Node.workspace_id == ws, Node.id.in_(node_ids)),
+        delete(GlossaryEntry).where(GlossaryEntry.workspace_id == ws, GlossaryEntry.id.in_(glossary)),
+        delete(ExtractionFailure).where(ExtractionFailure.workspace_id == ws, ExtractionFailure.artifact_id == artifact_id),
+        delete(ExtractionRun).where(ExtractionRun.workspace_id == ws, ExtractionRun.artifact_id == artifact_id),
+    ]:
+        session.execute(statement)
+    session.flush()
+
+
+def reset_workspace(session: Session, workspace_id: str) -> dict[str, int]:
+    """Delete everything extraction derived for a workspace, keeping its evidence, people and usage ledger."""
+    counts = {}
+    for model in (Edge, NodeSource, Node, GlossaryEntry, ExtractionFailure, ExtractionRun):
+        counts[model.__tablename__] = session.execute(delete(model).where(model.workspace_id == workspace_id)).rowcount
+    session.flush()
+    return counts
+
+
+def delete_workspace(session: Session, workspace_id: str) -> dict[str, int]:
+    """Delete a workspace and every row it owns, including evidence and its LLM usage ledger."""
+    counts = reset_workspace(session, workspace_id)
+    for model in (Span, Artifact, Person, LLMUsage):
+        counts[model.__tablename__] = session.execute(delete(model).where(model.workspace_id == workspace_id)).rowcount
+    counts["workspaces"] = session.execute(delete(Workspace).where(Workspace.id == workspace_id)).rowcount
+    session.flush()
+    return counts

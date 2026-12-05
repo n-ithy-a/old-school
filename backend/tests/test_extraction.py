@@ -10,7 +10,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.api import extraction
 from app.connectors.base import Acl, CanonicalArtifact, CanonicalSpan
-from app.db.graph import ExtractionRun, Node, NodeSource
+from app.db.evidence import Artifact
+from app.db.graph import ExtractionFailure, ExtractionRun, Node, NodeSource
 from app.db.models import Base, Workspace
 from app.db.session import get_db
 from app.extract.extractor import run_workspace
@@ -121,19 +122,37 @@ def test_extract_review_and_scope_versions(sessions, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_uncited_output_rolls_back_and_corrections_remove_stale_nodes(sessions):
-    seed(sessions, "a", artifact("first", 1, "Renew for a year."))
-    with pytest.raises(ValueError, match="quoted it inaccurately"):
-        run_workspace(sessions, "a", StubModel(bad_quote=True), None)
+def test_uncited_records_are_dropped_and_logged_and_corrections_remove_stale_nodes(sessions):
+    seed(sessions, "a", artifact("first", 1, "Renew for a year."), artifact("second", 2, "Renew the lease."))
+
+    class OneBadQuote(StubModel):
+        def structured(self, *, task, prompt, workspace_id, **options):
+            self.bad_quote = "a year" in prompt
+            return super().structured(task=task, prompt=prompt, workspace_id=workspace_id, **options)
+
+    # The bad quote drops only its record; the run continues to the next artifact.
+    assert run_workspace(sessions, "a", OneBadQuote(), None) == {"extracted": 2, "unchanged": 0}
     with sessions() as session:
-        assert session.scalar(select(func.count()).select_from(ExtractionRun)) == 0
-        assert session.scalar(select(func.count()).select_from(Node)) == 0
-    run_workspace(sessions, "a", StubModel(), None)
-    seed(sessions, "a", artifact("first", 1, "Correction: renew for a month."))
+        failure, = session.scalars(select(ExtractionFailure)).all()
+        assert (failure.record_kind, failure.quote, failure.reason) == (
+            "decision", "not on record", "quote is not exact text of the cited span")
+        first = session.scalar(select(Artifact.id).where(Artifact.native_id == "first"))
+        assert failure.artifact_id == first
+        assert session.scalar(select(func.count()).select_from(ExtractionRun)) == 2
+        assert [node.title for node in session.scalars(select(Node))] == ["Renewal plan"]
+    # A plain rerun does not repeat the model call; a retry re-extracts only artifacts with dropped records.
+    model = StubModel()
+    assert run_workspace(sessions, "a", model, None) == {"extracted": 0, "unchanged": 2}
+    assert run_workspace(sessions, "a", model, None, retry_failed=True) == {"extracted": 1, "unchanged": 1}
+    with sessions() as session:
+        assert session.scalar(select(func.count()).select_from(ExtractionFailure)) == 0
+        assert session.scalar(select(func.count()).select_from(Node)) >= 1
+    seed(sessions, "a", artifact("second", 2, "Correction: do not renew the lease."),
+         artifact("first", 1, "Correction: renew for a month."))
     with sessions() as session:
         assert session.scalar(select(func.count()).select_from(Node)) == 0
         assert session.scalar(select(func.count()).select_from(NodeSource)) == 0
-    assert run_workspace(sessions, "a", StubModel(), None)["extracted"] == 1
+    assert run_workspace(sessions, "a", StubModel(), None)["extracted"] == 2
 
 
 def test_remaining_record_types_keep_provenance_and_problem_uses_signature(sessions):
