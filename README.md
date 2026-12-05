@@ -1,5 +1,47 @@
 # Echo
 
+**Echo remembers *why* your organization decided things, and tells you when that reason stops being true.** It reads chat, email, meetings, docs, tickets and MongoDB records, extracts each decision together with the assumptions it rests on, and keeps watching. When new evidence breaks an assumption, the decision is flagged **At Risk**, with the quote that broke it. Echo finds forgotten fixes in other teams even when they use different jargon. It answers questions only with verified citations, and declines when the evidence is silent. Any question can be asked "as of" an earlier date. A hidden answer key scores Echo against a plain vector-RAG baseline.
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    F[Folder export<br/>chat, email, docs, tickets]
+    M[(MongoDB<br/>change streams)]
+    G[GitHub issues<br/>webhook]
+  end
+  F & M --> I[Ingest<br/>spans + provenance + ACL]
+  I --> E[Extract<br/>decisions, assumptions,<br/>commitments, problems]
+  E --> KG[(PostgreSQL + pgvector<br/>versioned graph)]
+  KG --> PM[Premise Monitor<br/>At Risk alerts]
+  KG --> A[Ask<br/>draft → verify → cite or decline]
+  KG --> AN[Analogies<br/>glossary jargon bridge]
+  G --> AN
+  PM & A & AN --> UI[Next.js UI<br/>Dashboard, Decisions, Ask, Scoreboard]
+  KG --> EV[Eval harness<br/>Echo vs RAG baseline] --> UI
+  LLM[[Gemini or xAI<br/>disk-cached]] -.-> E & PM & A & AN & EV
+```
+
+### Quick start (3 commands)
+
+```powershell
+copy .env.example .env      # set GEMINI_API_KEY and ECHO_REVIEW_TOKENS
+# put the Northwind dataset in .\dataset (artifacts/, seeds/, answer_key/)
+powershell -ExecutionPolicy Bypass -File .\demo.ps1     # or: make demo
+```
+
+Open http://localhost:3000 and paste a token key from `ECHO_REVIEW_TOKENS`. Re-runs are answered from the LLM disk cache (`backend/.cache/llm`), so they make no API calls. If anything fails live, restore the snapshot with `make restore` (see [docs/DEMO.md](docs/DEMO.md)).
+
+### Current limitations
+
+- Access uses workspace review tokens (`ECHO_REVIEW_TOKENS`), not a full login.
+- Only evidence Echo has scanned or synced is known. Nothing is fetched live at question time.
+- Comments Echo posts on external GitHub issues are copies. Later edits there do not flow back.
+- On the Gemini free tier, each model has a small daily quota. Echo falls back across models and caches every response. A cold first run of the full dataset can still need more than one day's quota.
+
+See [docs/FINAL_NOTES.md](docs/FINAL_NOTES.md) for decisions and cut scope, and [docs/DEMO.md](docs/DEMO.md) for the 5-minute demo script.
+
+---
+
 Echo is a prototype organizational memory system. Phase 5 adds cited suggestions for similar incidents and optional GitHub issue delivery.
 
 ## Run locally
