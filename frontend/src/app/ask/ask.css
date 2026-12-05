@@ -1,0 +1,90 @@
+.ask {
+  max-width: 880px;
+  padding-bottom: 64px;
+}
+.ask a {
+  color: inherit;
+  text-decoration: none;
+}
+.ask h1 {
+  font-size: clamp(38px, 7vw, 60px);
+  margin: 40px 0 24px;
+}
+.ask h2 {
+  font-size: 19px;
+  margin: 0;
+}
+.ask-panel {
+  padding: 20px;
+  color: #eef3fc;
+  background: #162137;
+  border: 1px solid #2a3a54;
+  border-radius: 16px;
+  overflow-wrap: anywhere;
+}
+.ask-login, .ask-form, .ask-turns {
+  display: grid;
+  gap: 12px;
+}
+.ask-login {
+  max-width: 440px;
+}
+.ask-turns:not(:empty) {
+  margin-bottom: 16px;
+}
+.ask button, .ask input, .ask textarea {
+  font: inherit;
+  color: #eef3fc;
+  background: #0d1320;
+  border: 1px solid #455676;
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.ask textarea {
+  resize: vertical;
+  width: 100%;
+}
+.ask button {
+  cursor: pointer;
+}
+.ask button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+.ask-controls, .ask-claim ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.ask-controls button:last-child {
+  margin-left: auto;
+}
+.ask-claim ul {
+  padding: 0;
+  list-style: none;
+}
+.ask-claim button {
+  color: #69ddc1;
+  font-size: 13px;
+  text-align: left;
+}
+.ask-muted {
+  color: #a8b7cf;
+  font-size: 14px;
+}
+.ask-error {
+  color: #ffb4ab;
+}
+.ask-source {
+  margin-top: 16px;
+}
+.ask-source blockquote {
+  margin: 16px 0 0;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.ask-source mark {
+  color: #0d1320;
+  background: #69ddc1;
+}
