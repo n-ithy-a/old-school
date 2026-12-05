@@ -121,6 +121,31 @@ def test_groq_is_the_default_live_provider_and_uses_openai_compatible_json(tmp_p
         assert (usage.model, usage.input_tokens, usage.output_tokens) == ("mock/groq-success", 31, 7)
 
 
+def test_groq_does_not_cache_a_draft_decline(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'decline.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(Workspace(id="w", name="Test"))
+        session.commit()
+
+    def reply(request):
+        return httpx.Response(200, json={
+            "choices": [{"message": {"content": '{"claims":[]}'}}],
+            "usage": {"prompt_tokens": 20, "completion_tokens": 2},
+        })
+
+    settings = Settings(groq_api_key="test-groq", groq_model_main="mock/groq-decline",
+                        llm_cache_dir=str(tmp_path / "cache"))
+    schema = {"type": "object", "properties": {"claims": {"type": "array"}}, "required": ["claims"]}
+    with httpx.Client(base_url="https://api.groq.com/openai/v1/", transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: Session(engine), settings=settings, http_client=http)
+        result = client.structured(workspace_id="w", task="draft_answer", system="s", prompt="no evidence",
+                                   schema=schema)
+    assert result == {"claims": []}
+    path = client._cache_path("mock/groq-decline", "Workspace scope: w\ns", "no evidence", schema)
+    assert path is not None and not path.exists()
+
+
 def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
     import app.llm.client as llm_module
 
