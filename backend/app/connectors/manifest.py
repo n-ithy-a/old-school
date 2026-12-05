@@ -101,7 +101,7 @@ def apply_manifest(entries: list[ManifestEntry], candidates: list[Candidate], re
     for candidate in candidates:
         if id(candidate) not in used:
             # Unlisted evidence may duplicate restricted material, so nobody can read it until it is listed.
-            result.unlisted.extend(candidate.artifact.native_location)
+            result.unlisted.append(candidate.artifact.native_id)
             result.artifacts.append(candidate.artifact.model_copy(update={"acl": Acl()}))
     result.unlisted = sorted(set(result.unlisted))
 
