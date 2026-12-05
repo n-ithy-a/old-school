@@ -61,7 +61,7 @@ class Extractor:
         self.client = client
         self.embedder = embedder
 
-    def extract(self, artifact_id: str) -> str:
+    def extract(self, artifact_id: str, *, force: bool = False) -> str:
         workspace = self.session.scalar(
             select(Workspace).where(Workspace.id == self.workspace_id).with_for_update(key_share=True)
         )
@@ -76,8 +76,17 @@ class Extractor:
             ExtractionRun.workspace_id == self.workspace_id, ExtractionRun.artifact_id == artifact_id,
             ExtractionRun.cache_key == key,
         ))
-        if existing and existing.applied:
+        if existing and existing.applied and not force:
             return "unchanged"
+        if not force:
+            # Extraction caches are model-specific, but changing the configured live model should
+            # not silently re-run the entire historical corpus. An explicit repair can refresh it.
+            already_applied = self.session.scalar(select(ExtractionRun.id).where(
+                ExtractionRun.workspace_id == self.workspace_id, ExtractionRun.artifact_id == artifact_id,
+                ExtractionRun.applied.is_(True),
+            ).limit(1))
+            if already_applied:
+                return "unchanged"
 
         rows = list(self.session.scalars(select(Span).where(
             Span.workspace_id == self.workspace_id, Span.artifact_id == artifact_id,
@@ -244,7 +253,8 @@ class Extractor:
 
 
 def run_workspace(session_factory: Callable[[], Session], workspace_id: str, client: LLMClient,
-                  embedder: Embedder | None, selectors: list[str] | None = None) -> dict[str, int]:
+                  embedder: Embedder | None, selectors: list[str] | None = None,
+                  force: bool = False) -> dict[str, int]:
     from datetime import datetime, timezone
 
     with session_factory() as session:
@@ -276,7 +286,7 @@ def run_workspace(session_factory: Callable[[], Session], workspace_id: str, cli
     for artifact_id in artifact_ids:
         try:
             with session_factory() as session, session.begin():
-                outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id)
+                outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id, force=force)
         except LLMProviderError as error:
             if error.status_code in {401, 403} or error.invalid_api_key or error.daily:
                 raise

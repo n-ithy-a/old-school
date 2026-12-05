@@ -35,6 +35,7 @@ def main() -> None:
     repair.add_argument("--workspace", required=True)
     repair.add_argument("--no-embeddings", action="store_true")
     repair.add_argument("--artifact", action="append", default=[], help="Limit re-extraction to an artifact ID/native ID; repeat as needed")
+    repair.add_argument("--force", action="store_true", help="Re-extract even artifacts already processed by an earlier model")
     check = commands.add_parser("monitor", help="Check newer evidence for changes to existing premises")
     check.add_argument("--workspace", required=True)
     check.add_argument("--artifact", help="Limit scanning to one imported artifact ID or native ID")
@@ -44,7 +45,7 @@ def main() -> None:
     if args.command == "monitor" or (args.command == "folder" and args.monitor):
         client = LLMClient(SessionLocal)
         if not client.settings.llm_api_key:
-            parser.error("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for premise checks")
+            parser.error("GROQ_API_KEY is required for premise checks")
         if args.command == "monitor":
             if args.max_batches < 1:
                 parser.error("--max-batches must be positive")
@@ -55,9 +56,10 @@ def main() -> None:
     if args.command in {"extract", "repair"}:
         client = LLMClient(SessionLocal)
         if not client.settings.llm_api_key:
-            parser.error("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for extraction")
+            parser.error("GROQ_API_KEY is required for extraction")
         result = run_workspace(SessionLocal, args.workspace, client,
-                               None if args.no_embeddings else FastEmbedder(), selectors=args.artifact)
+                               None if args.no_embeddings else FastEmbedder(), selectors=args.artifact,
+                               force=args.command == "repair" and args.force)
         if args.command == "repair":
             result["monitor"] = monitor(SessionLocal, args.workspace, client)
         print(json.dumps(result))

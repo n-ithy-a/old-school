@@ -99,8 +99,10 @@ def test_extract_review_and_scope_versions(sessions, monkeypatch):
     try:
         with TestClient(app) as api:
             assert api.get("/extraction/records").status_code == 401
+            assert api.get("/extraction/records", headers={"Authorization": "Bearer incorrect"}).status_code == 401
             a = {"Authorization": "Bearer review-a"}
             view = api.get("/extraction/records", headers=a).json()
+            assert "Do not renew this contract." not in json.dumps(view)
             decisions = [entry for entry in view["records"] if entry["versions"][0]["kind"] == "decision"]
             assert len(decisions) == 1
             versions = decisions[0]["versions"]
@@ -119,6 +121,20 @@ def test_extract_review_and_scope_versions(sessions, monkeypatch):
             assert api.patch(f"/extraction/glossary/{term['id']}", json=edit, headers=a).json() == edit
     finally:
         app.dependency_overrides.clear()
+
+
+def test_model_change_does_not_reextract_applied_artifacts_unless_forced(sessions):
+    seed(sessions, "a", artifact("first", 1, "Renew for a year."))
+    original = StubModel()
+    assert run_workspace(sessions, "a", original, None) == {"extracted": 1, "unchanged": 0}
+
+    replacement = StubModel()
+    replacement.settings = SimpleNamespace(extraction_model="new-model", judge_model="new-judge")
+    assert run_workspace(sessions, "a", replacement, None) == {"extracted": 0, "unchanged": 1}
+    assert replacement.calls == []
+
+    assert run_workspace(sessions, "a", replacement, None, force=True) == {"extracted": 1, "unchanged": 0}
+    assert replacement.calls
 
 
 def test_uncited_output_is_filtered_and_corrections_remove_stale_nodes(sessions):
