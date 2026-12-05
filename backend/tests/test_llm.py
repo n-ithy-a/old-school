@@ -18,7 +18,7 @@ def test_quota_error_is_not_retried():
         return httpx.Response(429, json={"error": {"message": "quota exceeded"}})
 
     with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
-        client = LLMClient(lambda: None, settings=Settings(xai_api_key="test"), http_client=http, retries=2)
+        client = LLMClient(lambda: None, settings=Settings(llm_provider="xai", xai_api_key="test"), http_client=http, retries=2)
         with pytest.raises(LLMProviderError) as raised:
             client.structured(workspace_id="test-workspace", task="test", system="test",
                               prompt="Hello", schema={"type": "object"})
@@ -31,7 +31,7 @@ def test_xai_invalid_key_error_is_identified_without_exposing_key():
         return httpx.Response(400, json={"code": "invalid-argument", "error": "Incorrect API key provided."})
 
     with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
-        client = LLMClient(lambda: None, settings=Settings(xai_api_key="test"), http_client=http)
+        client = LLMClient(lambda: None, settings=Settings(llm_provider="xai", xai_api_key="test"), http_client=http)
         with pytest.raises(LLMProviderError) as raised:
             client.structured(workspace_id="test-workspace", task="test", system="test",
                               prompt="Hello", schema={"type": "object"})
@@ -67,7 +67,7 @@ def test_grok_structured_request_and_usage_logging(tmp_path):
             "usage": {"input_tokens": 30, "output_tokens": 13, "input_tokens_details": {"cached_tokens": 5}},
         })
 
-    settings = Settings(xai_api_key="test")
+    settings = Settings(llm_provider="xai", xai_api_key="test")
     with httpx.Client(base_url="https://api.x.ai/v1/", transport=httpx.MockTransport(reply)) as http:
         client = LLMClient(lambda: Session(engine), settings=settings, http_client=http)
         result = client.structured(workspace_id="test-workspace", task="test", system="Be factual",

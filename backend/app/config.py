@@ -12,8 +12,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     database_url: str = "postgresql+psycopg://echo:echo@localhost:5432/echo_final"
-    # gemini | xai. When unset: xai if XAI_API_KEY is present, otherwise gemini.
-    llm_provider: str | None = None
+    # groq (default, the live provider). gemini and xai remain only when explicitly configured; Echo never switches
+    # provider on its own.
+    llm_provider: str = "groq"
+    groq_api_key: str | None = None
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    # Main model: drafting, extraction, judging. Fast model: query rewrite and claim verification.
+    groq_model_main: str = "openai/gpt-oss-120b"
+    groq_model_fast: str = "openai/gpt-oss-20b"
+    # Per-minute throttling is waited out up to this many seconds; longer waits mean the daily limit is reached.
+    groq_max_throttle_wait: float = 20
     xai_api_key: str | None = None
     xai_base_url: str = "https://api.x.ai/v1"
     xai_extraction_model: str = "grok-4.3"
@@ -40,29 +48,38 @@ class Settings(BaseSettings):
 
     @property
     def provider(self) -> str:
-        if self.llm_provider in {"gemini", "xai"}:
-            return self.llm_provider
-        return "xai" if self.xai_api_key else "gemini"
+        value = (self.llm_provider or "groq").strip().lower()
+        if value not in {"groq", "gemini", "xai"}:
+            raise ValueError(f"LLM_PROVIDER must be groq, gemini or xai (got {value!r})")
+        return value
 
     @property
     def provider_label(self) -> str:
-        return "Google Gemini" if self.provider == "gemini" else "xAI Grok"
+        return {"groq": "Groq", "gemini": "Google Gemini", "xai": "xAI Grok"}[self.provider]
 
     @property
     def llm_api_key(self) -> str | None:
-        return self.gemini_api_key if self.provider == "gemini" else self.xai_api_key
+        return {"groq": self.groq_api_key, "gemini": self.gemini_api_key, "xai": self.xai_api_key}[self.provider]
+
+    def _pick(self, groq: str, gemini: str, xai: str) -> str:
+        return {"groq": groq, "gemini": gemini, "xai": xai}[self.provider]
 
     @property
     def extraction_model(self) -> str:
-        return self.gemini_extraction_model if self.provider == "gemini" else self.xai_extraction_model
+        return self._pick(self.groq_model_main, self.gemini_extraction_model, self.xai_extraction_model)
 
     @property
     def judge_model(self) -> str:
-        return self.gemini_judge_model if self.provider == "gemini" else self.xai_judge_model
+        return self._pick(self.groq_model_main, self.gemini_judge_model, self.xai_judge_model)
 
     @property
     def analogy_model(self) -> str:
-        return self.gemini_analogy_model if self.provider == "gemini" else self.xai_analogy_model
+        return self._pick(self.groq_model_main, self.gemini_analogy_model, self.xai_analogy_model)
+
+    @property
+    def fast_model(self) -> str:
+        """Query rewrite and claim verification."""
+        return self._pick(self.groq_model_fast, self.gemini_judge_model, self.xai_judge_model)
 
 
 @lru_cache
