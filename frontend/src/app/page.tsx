@@ -11,12 +11,15 @@ export default function Home() {
     <main className="shell">
       <header className="header">
         <div className="brand"><span className="mark">◉</span> Echo</div>
-        <span className="phase">Phase 0 · Foundation</span>
+        <nav aria-label="Echo tools" style={{ display: "flex", gap: 8 }}>
+          <a className="phase" href="/ask">Ask</a>
+          <a className="phase" href="/records">Evidence review</a>
+        </nav>
       </header>
       <section className="hero">
         <p className="eyebrow">ORGANIZATIONAL MEMORY</p>
         <h1>Remember why.<br /><span>Know when it changes.</span></h1>
-        <p className="intro">Echo connects evidence, assumptions, and decisions. The data pipeline and evidence-backed views will arrive in the next phases.</p>
+        <p className="intro">Explore extracted decisions, assumptions, and other records with their original evidence and version history.</p>
       </section>
       <section className="grid" aria-label="Planned product areas">
         {sections.map((section, index) => (
