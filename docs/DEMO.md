@@ -6,7 +6,15 @@
 
 ---
 
-## 0. Dashboard (20 s)
+## 0. First day at Northwind (40 s)
+
+On the dashboard, click **"New here? Start with the company brief"** (**/onboarding**).
+
+> "Imagine it's your first day. Echo writes you a company brief from Northwind's own records, and every sentence is a verified claim with its source."
+
+Scroll through what Northwind does, the key decisions and *why*, who to ask about what, what's happening now, and the glossary. Open **Move the shipment event bus to Ripplestream** and click **Explore connections**. The graph shows the decision, its assumptions, who decided it, and the source documents. Click a node to see its record and quotes, and double-click to re-center.
+
+## 0b. Dashboard (20 s)
 
 Open **http://localhost:3000**.
 
@@ -41,7 +49,9 @@ Open **Past fixes** and paste:
 
 > **Customers are seeing "ghost ETAs" after the 2026-09-02 release: the tracking page shows ETAs for deliveries that were already rescheduled.**
 
-Echo links it to Platform's November 2025 postmortem **"stale geo cache after deploy"**. The *Jargon bridge* row shows the team's "ghost ETAs" matched to Platform's "stale cache". The documented old fix is **versioned cache keys**, with citations to the postmortem.
+Echo links it to the earlier **"Ghost ETAs after releases"** problem. The *Jargon bridge* row shows how the new wording ("inconsistent data display / tracking service") maps to the same normalized failure ("stale data / cache") as the old record. The documented old fix was **putting the release version into the ETA cache key**, with citations.
+
+Backup example with stronger jargon contrast: *"Carrier sync workers are running out of heap memory when a large carrier sends its daily batch."* Echo matches it to "Carrier sync workers OOMKilled for the two largest carriers" (bridge: "heap memory exhaustion" ↔ "OOMKilled").
 
 > "Different team, different words, same problem. And the fix was already written down."
 

@@ -51,7 +51,9 @@ def generate_brief(session: Session, who: Viewer, client, embedder) -> dict:
         retrieval = WorkspaceRetrieval(session, who.workspace_id, who.groups)
         result = answer(AskRequest(question=question), retrieval, client, embedder)
         sections[key] = {"question": question, "claims": result["claims"], "declined": not result["claims"]}
-    brief = {"generated_at": datetime.now(timezone.utc).isoformat(), "sections": sections}
+    from fastapi.encoders import jsonable_encoder
+
+    brief = jsonable_encoder({"generated_at": datetime.now(timezone.utc).isoformat(), "sections": sections})
     workspace = session.get(Workspace, who.workspace_id)
     workspace.settings = {**(workspace.settings or {}), "onboarding_brief": brief}
     flag_modified(workspace, "settings")
