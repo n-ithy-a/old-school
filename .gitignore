@@ -9,3 +9,6 @@ node_modules/
 backend/.deps/
 dataset/enterprise_rag_phase2/
 
+
+/backend/eval/
+/eval/

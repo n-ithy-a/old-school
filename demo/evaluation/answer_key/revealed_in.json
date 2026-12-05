@@ -1,0 +1,29 @@
+{
+  "inventory": [
+    {
+      "artifact_id": "inventory",
+      "files": [
+        "inventory.txt"
+      ],
+      "quote": "The support desk sends the inventory digest every Tuesday."
+    }
+  ],
+  "shipments": [
+    {
+      "artifact_id": "shipments",
+      "files": [
+        "shipments.txt"
+      ],
+      "quote": "The dispatcher records each message ID before acknowledging a shipment."
+    }
+  ],
+  "catalog": [
+    {
+      "artifact_id": "catalog",
+      "files": [
+        "catalog.txt"
+      ],
+      "quote": "The office supply catalog uses blue category headers."
+    }
+  ]
+}

@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.analogy import router as analogy_router
 from app.api.ask import router as ask_router
+from app.api.evaluation import router as evaluation_router
 from app.api.extraction import router as extraction_router
 from app.api.github_webhook import router as github_webhook_router
 from app.api.monitor import router as monitor_router
@@ -21,6 +22,7 @@ app.add_middleware(
 )
 app.include_router(extraction_router)
 app.include_router(ask_router)
+app.include_router(evaluation_router)
 app.include_router(monitor_router)
 app.include_router(analogy_router)
 app.include_router(github_webhook_router)
@@ -34,4 +36,3 @@ def health() -> dict[str, str]:
     except SQLAlchemyError:
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "unavailable"})
     return {"status": "ok", "database": "ok"}
-

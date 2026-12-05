@@ -4,6 +4,7 @@ from sqlalchemy import engine_from_config, pool
 from app.config import get_settings
 from app.db.models import Base
 from app.db import evidence  # Registers ingestion tables in the migration metadata.
+from app.db import evaluation  # Registers evaluation runs in the migration metadata.
 from app.db import graph  # Registers graph tables in the migration metadata.
 from app.db import monitor  # Registers premise monitor tables in the migration metadata.
 from app.db import analogy  # Registers the analogy and delivery tables.

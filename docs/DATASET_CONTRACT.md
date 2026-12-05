@@ -24,7 +24,7 @@ The API accepts an optional timezone aware `as_of` timestamp. An artifact date a
 
 ## Phase 4
 
-After initial extraction, run a monitor scan when new evidence arrives, or pass `--monitor` to the folder import command. The monitor compares later evidence with current records using keyword overlap and vector similarity when vectors exist. It stores a check only when its verdict matches the record type and any quoted text occurs exactly in the new source. Gemini Flash-Lite judges the comparisons and Gemini Flash gives a second opinion on less confident adverse checks.
+After initial extraction, run a monitor scan when new evidence arrives, or pass `--monitor` to the folder import command. The monitor compares later evidence with current records using keyword overlap and vector similarity when vectors exist. It stores a check only when its verdict matches the record type and any quoted text occurs exactly in the new source. The configured xAI judge model handles comparisons and the extraction model gives a second opinion on less confident adverse checks.
 
 PostgreSQL recursively finds decisions that depend on a load-bearing premise. Echo retains the cited path through the dependency graph and flags it for review. A later supporting check can clear the flag. An alert only appears to viewers who can read every source in its path. Human review is stored separately from the check.
 
@@ -32,13 +32,18 @@ The monitor also flags decisions explicitly reopened in a discussion, documents 
 
 ## Phase 5
 
-Analogy search normalizes new reports to the same signature fields as past problems. It combines keyword and vector rankings over records with documented fixes. A local cross encoder reranks the shortlisted incidents using their descriptions and evidence. Gemini then explains and verifies the comparison against exact historical quotes.
+Analogy search normalizes new reports to the same signature fields as past problems. It combines keyword and vector rankings over records with documented fixes. A local cross encoder reranks the shortlisted incidents using their descriptions and evidence. Grok then explains and verifies the comparison against exact historical quotes.
 
 The gate starts at 0.74 unless the workspace supplies `analogy_threshold`. The score combines reranker output, signature agreement, and model confidence with a documented-fix requirement. It is a ranking score. Echo stays in calibration until five distinct suggestions receive feedback and then applies a bounded threshold adjustment. Evaluation against a separate development split is scheduled for the next phase.
 
 GitHub delivery is opt in per repository and requires an explicit map of public artifacts to approved evidence URLs. A repository and issue pair get one queue record. The worker checks comments from its own GitHub account for the delivery marker before posting. Workspaces can use the local UI with no GitHub credentials.
 
-## Later checkpoints
+## Phase 6
 
-- **Evaluation.** Keep the harness optional and make it the only code that reads the answer key or world data. Match cited file paths and normalized quote overlap, or file paths and structured record content. Score only scenarios with revealed evidence. Generate one or two questions per eligible test record, save them to `eval/questions.json`, and support a manual review before scoring.
-- **Structured connectors.** Sample records for a proposed YAML mapping, show it to an administrator, and persist only an approved mapping for ingestion. Link workspace creation, sync progress, backfill estimates, glossary review, and identity merge or split to the onboarding flow.
+The offline evaluation module is the only reader of the answer key and world data. Production ingestion still receives only the artifacts directory. Evaluation stores aggregate counts, model names, and the analogy threshold in workspace-scoped runs. The scoreboard serves them to workspace admins.
+
+- A scenario has an `id`, `split` (`dev` or `test`), `type`, and `key_l1_ids`. A reveal has `artifact_id`, `files`, and `quote`. A structured reveal can use `status: "structured_record"` with a `record` object. Citation matching uses the relative file path plus normalized token overlap or structured field content.
+- Put target titles in `world/*.json` as records with an `id` or `l1_id` and a `title`, `name`, or statement. Alert scenarios default to the first key as the target and the last key as the trigger. Set `expected_echo_output.target_ids` and `trigger_ids` explicitly for cascading cases. Analogies default to the first two keys in historical and new order. Override them with `earlier_problem_id` and `later_problem_id` under `expected_echo_output`. Use `input` to supply a natural report or update. Otherwise the harness uses a visible, imported span that matches revealed evidence for the new source.
+- Scenarios without the revealed evidence or target labels needed to grade them contribute to the skipped count. Monitor scenarios use current active alerts in the evaluation snapshot. A negative control can set `task: "analogy"` to evaluate gated analogy suggestions. Q&A can use an `as_of` date.
+- Q&A citation precision compares cited quotes against the reference evidence. Both systems' claims receive a separate faithfulness verdict from the same evaluator. Abstention accuracy compares whether each system answered with whether the question was marked answerable.
+- The vector-only baseline uses the same workspace, eligible evidence, model, and access groups. It skips the knowledge graph, query expansion, reranking, and verification during generation. The existing monitor has no standalone knowledge-at-risk detector, so those cases can register a miss in Echo's detection score.

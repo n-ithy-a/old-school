@@ -19,3 +19,8 @@
 **/node_modules
 **/.next
 **/*.tsbuildinfo
+
+# Benchmark question drafts can carry private expected quotes.
+backend/eval/
+backend/**/answer_key/
+backend/**/world/

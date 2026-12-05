@@ -45,7 +45,7 @@ See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import be
 
 ## Extract and review records
 
-Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the repository's `.env`. Echo defaults to Gemini 3.8 Flash for extraction and Gemini 3.5 Flash-Lite for record matching. You can override them with `GEMINI_EXTRACTION_MODEL` and `GEMINI_JUDGE_MODEL`. Echo sends source text to the Gemini API during extraction.
+Create an xAI API key in the [xAI console](https://console.x.ai/) and set `XAI_API_KEY` in the repository's `.env`. Echo defaults to `grok-4.3` for extraction, record matching, Ask, premise checks, and analogies. You can override the models with `XAI_EXTRACTION_MODEL`, `XAI_JUDGE_MODEL`, and `XAI_ANALOGY_MODEL`. Echo sends source text to the xAI API during model calls.
 
 If you already ran Echo with Docker, rebuild the backend after changing providers:
 
@@ -74,7 +74,7 @@ Restart the API after editing tokens. Open [Evidence review](http://localhost:30
 
 Once your workspace has imported evidence, open [Ask Echo](http://localhost:3000/ask) and enter the same review token. Ask a question, then ask a follow-up in the same conversation. Hover over a citation to read the quote or select it to see the quote highlighted in the source span. The **As of** field limits evidence to the end of the selected UTC day. Undated spans are unavailable for historical questions.
 
-Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Gemini drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified.
+Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Grok drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified.
 
 ## Test the Premise Monitor
 
@@ -90,7 +90,7 @@ docker compose exec -T backend python -m app.ingest folder /tmp/premise-demo/upd
 
 Open [Premise Monitor](http://localhost:3000/monitor) with a review token for the demo workspace. The price notice challenges the rollout budget assumptions. Expand **Sources** to compare the original decision, its premises, and the new price notice. Admin tokens can acknowledge, dismiss, or reopen an alert.
 
-To scan already imported evidence, run `docker compose exec -T backend python -m app.ingest monitor --workspace WORKSPACE_ID --artifact nimbus-price-increase`. Leave out `--artifact` to scan across the workspace. `--max-batches` limits the number of evidence batches sent to Gemini on a run. Existing checks are reused when their source evidence is unchanged.
+To scan already imported evidence, run `docker compose exec -T backend python -m app.ingest monitor --workspace WORKSPACE_ID --artifact nimbus-price-increase`. Leave out `--artifact` to scan across the workspace. `--max-batches` limits the number of evidence batches sent to Grok on a run. Existing checks are reused when their source evidence is unchanged.
 
 ## Test similar incidents
 
@@ -106,7 +106,7 @@ docker compose exec -T backend python -m app.ingest extract --workspace WORKSPAC
 
 Use the returned workspace ID and add a review token for it as described above. Paste the contents of `demo/analogy/new-report.txt` into the form. Try a different problem, such as an emailed PDF opening blank, to exercise abstention. FastEmbed downloads the local embedding and reranking models on first use.
 
-Analogy explanations use Gemini Flash-Lite by default. Set `GEMINI_ANALOGY_MODEL` to choose a different explanation model for this workflow. Echo independently checks the explanation against its cited spans before showing it.
+Analogy explanations use `grok-4.3` by default. Set `XAI_ANALOGY_MODEL` to choose a different model for this workflow. Echo independently checks the explanation against its cited spans before showing it.
 
 ## Enable optional GitHub delivery
 
@@ -125,3 +125,25 @@ docker compose exec -T backend python -m app.jobs.github_analogy
 
 The receiver queues signed issue openings. The worker sends one comment when a verified match clears the gate and its sources are public with approved links. To collect thumbs-up and thumbs-down reactions, run `docker compose exec -T backend python -m app.jobs.github_analogy --feedback`. Leave delivery disabled for workspaces that only need the local UI.
 
+
+## Evaluate Echo against a vector-only RAG baseline
+
+Use a benchmark workspace with embedded evidence, extracted records, and a completed monitor scan. Prepare a representative snapshot for each split. Import only the evidence under `artifacts/`. The benchmark root contains `answer_key/scenarios.json`, `answer_key/revealed_in.json`, and optional target titles under `world/`.
+
+From `backend`, apply the migration and generate test question drafts. The explicit `--allow-model-calls xai` option permits sending benchmark questions and relevant evidence excerpts to xAI for that invocation.
+
+```powershell
+python -m alembic upgrade head
+python -m app.eval questions --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls xai
+```
+
+Review `backend/eval/questions.json` and set `"reviewed": true` on the drafts to include. To add an unanswerable control, add a question with `"split": "test"`, `"abstain": true`, and `"reviewed": true`. Generate a separate file if you also want development questions.
+
+```powershell
+python -m app.eval run --dataset ../dataset --workspace DEV_WORKSPACE_ID --split dev --allow-model-calls xai
+python -m app.eval run --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls xai
+```
+
+Choose the workspace's `analogy_threshold` using the development split and freeze it for the test run. Open [Scoreboard](http://localhost:3000/scoreboard), enter the workspace admin token, and select the split for raw counts and percentages.
+
+The Enterprise RAG import samples have no benchmark key. Use `--dataset ../demo/evaluation --questions ../demo/evaluation/reviewed-questions.json` for the small synthetic fixture after importing its `artifacts/` directory. See the [evaluation contract](docs/DATASET_CONTRACT.md#phase-6) for label formats and coverage.

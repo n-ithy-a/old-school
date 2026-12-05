@@ -1,0 +1,26 @@
+[
+  {
+    "split": "dev",
+    "record_id": "inventory",
+    "question": "When does the support desk send the inventory digest?",
+    "reviewed": true
+  },
+  {
+    "split": "test",
+    "record_id": "shipments",
+    "question": "What does the dispatcher record before acknowledging a shipment?",
+    "reviewed": true
+  },
+  {
+    "split": "test",
+    "question": "Which employee built the Moon warehouse?",
+    "reviewed": true,
+    "abstain": true
+  },
+  {
+    "split": "test",
+    "record_id": "shipments",
+    "question": "Draft question",
+    "reviewed": false
+  }
+]

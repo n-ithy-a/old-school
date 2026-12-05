@@ -1,0 +1,26 @@
+[
+  {
+    "id": "dev-inventory",
+    "type": "negative_control",
+    "split": "dev",
+    "key_l1_ids": [
+      "inventory"
+    ]
+  },
+  {
+    "id": "test-shipments",
+    "type": "negative_control",
+    "split": "test",
+    "key_l1_ids": [
+      "shipments"
+    ]
+  },
+  {
+    "id": "test-missing",
+    "type": "negative_control",
+    "split": "test",
+    "key_l1_ids": [
+      "missing"
+    ]
+  }
+]
