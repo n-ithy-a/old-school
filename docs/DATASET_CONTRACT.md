@@ -30,8 +30,15 @@ PostgreSQL recursively finds decisions that depend on a load-bearing premise. Ec
 
 The monitor also flags decisions explicitly reopened in a discussion, documents cited by a superseded record when a different artifact supplies the replacement, and explicit commitments past an absolute due date with no completion found in monitored evidence. These detectors use the evidence Echo has scanned.
 
+## Phase 5
+
+Analogy search normalizes new reports to the same signature fields as past problems. It combines keyword and vector rankings over records with documented fixes. A local cross encoder reranks the shortlisted incidents using their descriptions and evidence. Gemini then explains and verifies the comparison against exact historical quotes.
+
+The gate starts at 0.74 unless the workspace supplies `analogy_threshold`. The score combines reranker output, signature agreement, and model confidence with a documented-fix requirement. It is a ranking score. Echo stays in calibration until five distinct suggestions receive feedback and then applies a bounded threshold adjustment. Evaluation against a separate development split is scheduled for the next phase.
+
+GitHub delivery is opt in per repository and requires an explicit map of public artifacts to approved evidence URLs. A repository and issue pair get one queue record. The worker checks comments from its own GitHub account for the delivery marker before posting. Workspaces can use the local UI with no GitHub credentials.
+
 ## Later checkpoints
 
-- **Analogy and feedback.** Store judge cutoffs and delivery thresholds per workspace. Show calibration status until there is enough feedback. Add the GitHub demo seed script alongside the webhook.
 - **Evaluation.** Keep the harness optional and make it the only code that reads the answer key or world data. Match cited file paths and normalized quote overlap, or file paths and structured record content. Score only scenarios with revealed evidence. Generate one or two questions per eligible test record, save them to `eval/questions.json`, and support a manual review before scoring.
 - **Structured connectors.** Sample records for a proposed YAML mapping, show it to an administrator, and persist only an approved mapping for ingestion. Link workspace creation, sync progress, backfill estimates, glossary review, and identity merge or split to the onboarding flow.

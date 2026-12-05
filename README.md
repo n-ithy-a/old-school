@@ -1,6 +1,6 @@
 # Echo
 
-Echo is a prototype organizational memory system. Phase 4 adds a Premise Monitor that flags decisions when newer evidence challenges an assumption.
+Echo is a prototype organizational memory system. Phase 5 adds cited suggestions for similar incidents and optional GitHub issue delivery.
 
 ## Run locally
 
@@ -91,4 +91,37 @@ docker compose exec -T backend python -m app.ingest folder /tmp/premise-demo/upd
 Open [Premise Monitor](http://localhost:3000/monitor) with a review token for the demo workspace. The price notice challenges the rollout budget assumptions. Expand **Sources** to compare the original decision, its premises, and the new price notice. Admin tokens can acknowledge, dismiss, or reopen an alert.
 
 To scan already imported evidence, run `docker compose exec -T backend python -m app.ingest monitor --workspace WORKSPACE_ID --artifact nimbus-price-increase`. Leave out `--artifact` to scan across the workspace. `--max-batches` limits the number of evidence batches sent to Gemini on a run. Existing checks are reused when their source evidence is unchanged.
+
+## Test similar incidents
+
+Open [Similar incidents](http://localhost:3000/analogies) with a workspace review token. Describe a new problem. A verified match displays its past fix, why it might apply, and the source quotes. The test pair in `demo/analogy` describes the same queue failure in billing and shipping.
+
+```powershell
+docker compose up -d --build backend frontend
+docker compose exec -T backend python -m app.ingest create-workspace "Analogy Demo"
+docker compose cp demo/analogy backend:/tmp/analogy-demo
+docker compose exec -T backend python -m app.ingest folder /tmp/analogy-demo/history --workspace WORKSPACE_ID --no-embeddings
+docker compose exec -T backend python -m app.ingest extract --workspace WORKSPACE_ID --no-embeddings
+```
+
+Use the returned workspace ID and add a review token for it as described above. Paste the contents of `demo/analogy/new-report.txt` into the form. Try a different problem, such as an emailed PDF opening blank, to exercise abstention. FastEmbed downloads the local embedding and reranking models on first use.
+
+Analogy explanations use Gemini Flash-Lite by default. Set `GEMINI_ANALOGY_MODEL` to choose a different explanation model for this workflow. Echo independently checks the explanation against its cited spans before showing it.
+
+## Enable optional GitHub delivery
+
+Use a repository you control and a GitHub fine-grained personal access token with issue write permission for that repository. In `.env`, set `GITHUB_TOKEN`, choose a random `GITHUB_WEBHOOK_SECRET`, and set `GITHUB_ANALOGY_REPOS` to the repository policy. The numeric repository ID pins delivery to that repository. Map the imported artifact's native ID to the URL of the actual public historical issue that contains the fix.
+
+```dotenv
+GITHUB_ANALOGY_REPOS='{"your-org/your-demo-repo":{"workspace_id":"WORKSPACE_ID","repository_id":12345,"delivery_enabled":true,"source_links":{"billing-event-duplicate":"https://github.com/your-org/your-demo-repo/issues/1"}}}'
+```
+
+Point the GitHub webhook at a reachable HTTPS deployment of `/webhooks/github`, configure the same secret, and subscribe to issue events. Start the worker in a terminal after recreating the backend:
+
+```powershell
+docker compose up -d --no-build --force-recreate backend
+docker compose exec -T backend python -m app.jobs.github_analogy
+```
+
+The receiver queues signed issue openings. The worker sends one comment when a verified match clears the gate and its sources are public with approved links. To collect thumbs-up and thumbs-down reactions, run `docker compose exec -T backend python -m app.jobs.github_analogy --feedback`. Leave delivery disabled for workspaces that only need the local UI.
 

@@ -8,4 +8,6 @@ Evidence ingestion uses pgvector-python, python-docx (with lxml), pypdf, and Pyt
 
 ## Model provider
 
+Phase 5 adds the `jinaai/jina-reranker-v1-tiny-en` model through FastEmbed and optionally uses the GitHub REST API for issue comments and reaction reads.
+
 The backend uses the Google Gen AI Python SDK (`google-genai`) and Gemini Developer API for structured extraction and record matching. Defaults are `gemini-3.8-flash` for extraction and `gemini-3.5-flash-lite` for record matching. The frontend shell and health endpoint require no model calls. API credentials are read from the environment.
