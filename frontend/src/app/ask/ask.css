@@ -7,33 +7,34 @@
   text-decoration: none;
 }
 .ask h2 {
-  font-size: 19px;
-  margin: 0;
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0 0 10px;
 }
 .ask-panel {
-  padding: 20px;
+  padding: var(--s3);
   color: var(--text);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow), var(--inner-highlight);
   overflow-wrap: anywhere;
 }
 .ask-login, .ask-form, .ask-turns {
   display: grid;
-  gap: 12px;
+  gap: 14px;
 }
 .ask-login {
   max-width: 440px;
 }
 .ask-turns:not(:empty) {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
 }
 .ask-controls, .ask-claim ul {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 10px 14px;
 }
 .ask-controls button:last-child {
   margin-left: auto;
@@ -44,7 +45,7 @@
 }
 .ask-muted {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13.5px;
 }
 .ask-source {
   margin-top: 16px;
@@ -52,21 +53,30 @@
 .ask-source blockquote {
   margin: 16px 0 0;
   white-space: pre-wrap;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 .ask-source mark {
   color: var(--input);
   background: var(--accent);
 }
 .ask-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ask .chip-button { min-height: 32px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 500;
-  background: var(--accent-soft); border-color: transparent; color: var(--accent-strong); }
-.ask-claim { padding: 12px 0; border-top: 1px solid var(--border); }
-.ask-claim > p { margin-bottom: 4px; font-size: 16px; }
-.ask-panel h2 { margin-bottom: 8px; }
-.risk-banner { padding: 12px 14px; border: 1px solid var(--amber-line); border-radius: var(--radius-sm);
-  color: var(--amber); background: var(--amber-bg); font-size: 14px; }
-.search-only { padding: 14px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  background: var(--surface-2); }
+.ask .chip-button {
+  min-height: 32px; padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 500;
+  background: var(--accent-soft); border: 1px solid rgba(122, 162, 255, 0.22); color: var(--accent-strong);
+  box-shadow: none;
+}
+.ask .chip-button:hover:not(:disabled) {
+  background: rgba(122, 162, 255, 0.2); border-color: var(--accent);
+}
+.ask-claim { padding: 14px 0; border-top: 1px solid var(--border); }
+.ask-claim > p { margin-bottom: 6px; font-size: 15.5px; line-height: 1.6; }
+.risk-banner {
+  padding: 12px 16px; border: 1px solid var(--amber-line); border-radius: var(--radius-sm);
+  color: var(--amber); background: var(--amber-bg); font-size: 14px;
+}
+.search-only {
+  padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
 .search-only p { color: var(--muted); margin: 4px 0 0; font-size: 14px; }
 .search-sources { display: grid; gap: 8px; }

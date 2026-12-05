@@ -202,13 +202,16 @@ export function TokenForm({ token, setToken, busy, onSubmit, label = "Open works
   token: string; setToken: (value: string) => void; busy: boolean; onSubmit: () => void; label?: string;
 }) {
   return <form className="token-form" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
-    <h2>Open a workspace</h2>
-    <p className="meta">Paste a workspace review token. You can also add workspaces from the switcher in the top bar.</p>
+    <div className="token-form-head">
+      <span className="source-icon" aria-hidden><Icon name="decisions" size={18} /></span>
+      <h2>Open a workspace</h2>
+    </div>
+    <p className="meta">Paste a workspace review token. You can also switch or add workspaces from the top bar.</p>
     <label htmlFor="echo-token">Workspace review token</label>
-    <input id="echo-token" type="password" required autoComplete="off" value={token}
+    <input id="echo-token" type="password" placeholder="Paste review token…" required autoComplete="off" value={token}
            onChange={(event) => setToken(event.target.value)} />
     <button className="primary" disabled={busy}>{busy ? "Opening…" : label}</button>
-    <small>Configured in <code>ECHO_REVIEW_TOKENS</code> in <code>.env</code>. Remembered in this browser.</small>
+    <small>Configured via <code>ECHO_REVIEW_TOKENS</code> in <code>.env</code> and stored locally in this browser.</small>
   </form>;
 }
 

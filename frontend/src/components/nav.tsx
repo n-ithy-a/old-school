@@ -7,18 +7,39 @@ import {
 } from "./echo";
 import { Icon } from "./icons";
 
-const LINKS: [string, string, string][] = [
-  ["/", "Overview", "home"],
-  ["/onboarding", "Start here", "start"],
-  ["/ask", "Ask", "ask"],
-  ["/decisions", "Decisions & At-Risk", "decisions"],
-  ["/monitor", "Monitor", "monitor"],
-  ["/analogies", "Similar incidents", "similar"],
-  ["/records", "Records", "records"],
-  ["/graph", "Connections", "graph"],
-  ["/scoreboard", "Scoreboard", "scoreboard"],
-  ["/sources", "Sources", "sources"],
+const NAV_GROUPS: { label: string; items: [string, string, string][] }[] = [
+  {
+    label: "Workspace",
+    items: [
+      ["/", "Overview", "home"],
+      ["/onboarding", "Start here", "start"],
+      ["/ask", "Ask", "ask"],
+    ],
+  },
+  {
+    label: "Decision Intelligence",
+    items: [
+      ["/decisions", "Decisions & At-Risk", "decisions"],
+      ["/monitor", "Monitor", "monitor"],
+      ["/analogies", "Similar incidents", "similar"],
+      ["/graph", "Connections", "graph"],
+    ],
+  },
+  {
+    label: "Evidence & Eval",
+    items: [
+      ["/records", "Records", "records"],
+      ["/sources", "Sources", "sources"],
+      ["/scoreboard", "Scoreboard", "scoreboard"],
+    ],
+  },
 ];
+
+const PROVIDER_NAMES: Record<string, string> = {
+  groq: "Groq",
+  gemini: "Gemini",
+  xai: "Grok",
+};
 
 type Status = "none" | "checking" | "ok" | "rejected" | "offline";
 
@@ -98,12 +119,15 @@ function WorkspaceSwitcher() {
       ))}
       {adding ? <form className="switcher-add" onSubmit={add}>
         <label htmlFor="switcher-token">Workspace review token</label>
-        <input id="switcher-token" type="password" autoComplete="off" required autoFocus value={draft}
+        <input id="switcher-token" type="password" placeholder="Paste token…" autoComplete="off" required autoFocus value={draft}
                onChange={(event) => setDraft(event.target.value)} />
         {addError && <small className="risk-text">{addError}</small>}
-        <button className="primary">Open workspace</button>
+        <div className="switcher-add-actions">
+          <button type="button" onClick={() => { setAdding(false); setAddError(""); }}>Cancel</button>
+          <button className="primary">Open</button>
+        </div>
       </form> : <button className="switcher-new" onClick={() => setAdding(true)}><Icon name="plus" size={16} /> Add workspace</button>}
-      {current && <button className="switcher-new" onClick={() => activateToken("")}>Sign out of this workspace</button>}
+      {current && <button className="switcher-new danger" onClick={() => activateToken("")}>Sign out of this workspace</button>}
     </div>}
     <span className={`token-status token-${status}`}>
       {status === "ok" ? (current?.admin ? "Admin token" : "Reviewer token")
@@ -114,13 +138,17 @@ function WorkspaceSwitcher() {
 
 function LLMStatus() {
   const [state, setState] = useState<"live" | "limit" | "offline">("offline");
+  const [provider, setProvider] = useState("groq");
   useEffect(() => {
     let active = true;
     async function refresh() {
       try {
         const response = await fetch(`${api}/health/llm`, { cache: "no-store" });
         const data = await response.json();
-        if (active) setState(data.state === "live" ? "live" : data.state === "limit" ? "limit" : "offline");
+        if (active) {
+          if (typeof data.provider === "string" && data.provider) setProvider(data.provider);
+          setState(data.state === "live" ? "live" : data.state === "limit" ? "limit" : "offline");
+        }
       } catch {
         if (active) setState("offline");
       }
@@ -129,27 +157,42 @@ function LLMStatus() {
     const timer = window.setInterval(() => void refresh(), 15000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
-  const text = state === "live" ? "LLM: Groq live"
-    : state === "limit" ? "LLM: Groq limit reached (showing sources)" : "LLM: offline";
-  return <span className={`llm-status llm-${state}`} aria-live="polite">{text}</span>;
+  const name = PROVIDER_NAMES[provider] ?? provider;
+  const text = state === "live" ? `${name} live`
+    : state === "limit" ? `${name} limit reached` : "LLM offline";
+  return <span className={`llm-status llm-${state}`} aria-live="polite"><span className="llm-dot" aria-hidden />{text}</span>;
 }
 
 export function Nav() {
   const path = usePathname();
   return <>
     <header className="topbar">
-      <a className="logo" href="/"><span className="logo-mark" aria-hidden>◉</span> Echo
-        <span className="logo-tag">Organizational memory</span></a>
+      <a className="logo" href="/">
+        <span className="logo-mark" aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+            <circle cx="12" cy="12" r="9" opacity="0.45" />
+            <circle cx="12" cy="12" r="5" opacity="0.8" />
+            <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        Echo
+        <span className="logo-tag">Organizational memory</span>
+      </a>
       <div className="topbar-tools"><LLMStatus /><WorkspaceSwitcher /></div>
     </header>
     <nav className="sidebar" aria-label="Echo">
-      {LINKS.map(([href, label, icon]) => {
-        const active = href === "/" ? path === "/" : path?.startsWith(href);
-        return <a key={href} href={href} className={active ? "active" : undefined}
-                  aria-current={active ? "page" : undefined}>
-          <Icon name={icon} /> <span>{label}</span>
-        </a>;
-      })}
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="nav-group">
+          <div className="nav-group-label">{group.label}</div>
+          {group.items.map(([href, label, icon]) => {
+            const active = href === "/" ? path === "/" : path?.startsWith(href);
+            return <a key={href} href={href} className={active ? "active" : undefined}
+                      aria-current={active ? "page" : undefined} title={label}>
+              <Icon name={icon} /> <span>{label}</span>
+            </a>;
+          })}
+        </div>
+      ))}
     </nav>
   </>;
 }
