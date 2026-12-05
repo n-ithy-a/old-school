@@ -5,7 +5,10 @@ import "./ask.css";
 import { Cite, Citation, ErrorNote, Loading, TokenForm, api, useToken } from "@/components/echo";
 
 type Claim = { text: string; citations: Citation[] };
-type Answer = { claims: Claim[]; abstained: boolean; message: string | null; removed_claims: number };
+type Answer = {
+  claims: Claim[]; abstained: boolean; message: string | null; removed_claims: number;
+  answered_by?: string[]; fallback_used?: boolean;  // sent to admin tokens only
+};
 type Turn = { question: string; answer: Answer; asOf: string | null };
 
 const EXAMPLES = [
@@ -93,6 +96,10 @@ export default function AskPage() {
                     {claim.citations.map((citation, k) => <Cite key={`c-${k}`} cite={citation} asOf={turn.asOf} />)}
                   </div>
                 ))}
+                {turn.answer.answered_by && turn.answer.answered_by.length > 0 && (
+                  <p className="ask-muted">Answered by {turn.answer.answered_by.join(", ")}
+                    {turn.answer.fallback_used ? " (fallback model: quota or availability on the main model)" : ""}</p>
+                )}
                 {turn.answer.removed_claims > 0 && (
                   <p className="ask-muted">Echo omitted {turn.answer.removed_claims} {turn.answer.removed_claims === 1 ? "claim" : "claims"} it couldn’t verify.</p>
                 )}

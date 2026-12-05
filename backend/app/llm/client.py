@@ -65,6 +65,8 @@ class RateLimiter:
 _LIMITERS: dict[float, RateLimiter] = {}
 # Models whose daily quota ran out in this process; requests move to the next fallback model.
 _EXHAUSTED: set[str] = set()
+# Per-request record of which model served each structured call, so callers can report it and evict weak results.
+_TRACE = threading.local()
 
 
 class LLMClient:
@@ -110,23 +112,37 @@ class LLMClient:
         selected_model = model or (self.settings.gemini_extraction_model if self.provider == "gemini"
                                    else self.settings.xai_extraction_model)
         system_text = f"Workspace scope: {workspace_id}\n{system}"
-        cache_path = self._cache_path(selected_model, system_text, prompt, schema)
-        if cache_path is not None and cache_path.is_file():
-            try:
-                return json.loads(cache_path.read_text(encoding="utf-8"))
-            except ValueError:
-                pass
+
+        def cached(model_name: str) -> dict | None:
+            path = self._cache_path(model_name, system_text, prompt, schema)
+            if path is not None and path.is_file():
+                try:
+                    return json.loads(path.read_text(encoding="utf-8"))
+                except ValueError:
+                    return None
+            return None
+
+        hit = cached(selected_model)
+        if hit is not None:
+            self._record(task, selected_model, selected_model, None)
+            return hit
         if not api_key:
             raise RuntimeError("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for model calls")
         served = selected_model
         if self.provider == "gemini":
             text, usage, served = self._gemini_with_fallback(api_key, selected_model, system_text, prompt, schema,
-                                                             max_tokens)
+                                                             max_tokens, cached)
+            if text is None:  # a fallback model's cached answer, used only while the configured model is unavailable
+                hit = cached(served)
+                self._record(task, selected_model, served, None)
+                return hit
         else:
             text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
         result = _first_json(text)
         if not isinstance(result, dict):
             raise ValueError("The model returned JSON that was not an object")
+        # The cache key names the model that actually answered: a fallback answer never stands in for the main model.
+        cache_path = self._cache_path(served, system_text, prompt, schema)
         if usage is not None:
             input_tokens, output_tokens, cache_read = usage
             with self.session_factory() as session:
@@ -146,17 +162,50 @@ class LLMClient:
             temp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
             temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, cache_path)
+        self._record(task, selected_model, served, cache_path)
         return result
 
-    def _gemini_with_fallback(self, api_key, model, system, prompt, schema, max_tokens):
+    @staticmethod
+    def start_trace() -> None:
+        """Begin recording the model behind each structured call made by this thread (e.g. for one Ask request)."""
+        _TRACE.calls = []
+
+    @staticmethod
+    def trace() -> list[dict]:
+        """The calls recorded since start_trace(); recording stops here."""
+        calls = getattr(_TRACE, "calls", None) or []
+        _TRACE.calls = None
+        return list(calls)
+
+    @staticmethod
+    def _record(task: str, configured: str, served: str, written: Path | None) -> None:
+        calls = getattr(_TRACE, "calls", None)
+        if calls is not None:
+            calls.append({"task": task, "configured": configured, "served": served,
+                          "fallback": served != configured, "path": str(written) if written else None})
+
+    @staticmethod
+    def forget_fallback_results(calls: list[dict]) -> int:
+        """Drop cache entries a fallback model wrote, so the question is asked again when a better model is back."""
+        removed = 0
+        for call in calls:
+            if call["fallback"] and call["path"]:
+                Path(call["path"]).unlink(missing_ok=True)
+                removed += 1
+        return removed
+
+    def _gemini_with_fallback(self, api_key, model, system, prompt, schema, max_tokens, cached=None):
         """Try the configured model, then GEMINI_FALLBACK_MODELS when a model's daily quota is exhausted.
 
-        The cache stays keyed by the configured model, so replays hit the cache whichever model served the call."""
+        Returns (text, usage, served_model). Before calling a fallback model, its own cached answer is reused; then
+        text is None and the caller reads that cache entry."""
         fallbacks = [item.strip() for item in str(getattr(self.settings, "gemini_fallback_models", "") or "").split(",")
                      if item.strip()]
         chain = [item for item in dict.fromkeys([model, *fallbacks]) if item not in _EXHAUSTED] or [model]
         last_error = None
         for candidate in chain:
+            if candidate != model and cached is not None and cached(candidate) is not None:
+                return None, None, candidate
             try:
                 text, usage = self._gemini(api_key, candidate, system, prompt, schema, max_tokens)
                 return text, usage, candidate

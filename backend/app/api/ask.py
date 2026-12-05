@@ -33,7 +33,11 @@ def ask(request: AskRequest, who: Annotated[Viewer, Depends(viewer)], session: A
     response.headers["Cache-Control"] = "no-store"
     retrieval = WorkspaceRetrieval(session, who.workspace_id, who.groups, request.as_of)
     try:
-        return answer(request, retrieval, model, embedder)
+        result = answer(request, retrieval, model, embedder)
+        if not who.admin:  # which model answered is operator detail, shown to admins only
+            result.pop("answered_by", None)
+            result.pop("fallback_used", None)
+        return result
     except RuntimeError as error:
         if not model.settings.llm_api_key:
             raise HTTPException(503, "Configure GEMINI_API_KEY (or XAI_API_KEY) to ask questions about evidence") from error

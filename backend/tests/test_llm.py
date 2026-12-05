@@ -105,3 +105,48 @@ def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
         assert client.structured(**kwargs) == {"answer": "ok"}
         assert client.structured(**kwargs) == {"answer": "ok"}
     assert len(calls) == 2  # one 429 retry, then the second call is served from the disk cache
+
+
+def test_fallback_answers_are_cached_under_the_model_that_answered(tmp_path, monkeypatch):
+    import app.llm.client as llm_module
+
+    monkeypatch.setattr(llm_module.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(llm_module, "_EXHAUSTED", set())
+    primary_up = {"value": False}
+    calls = []
+
+    def reply(request):
+        model = request.url.path.split("models/")[1].split(":")[0]
+        calls.append(model)
+        if model == "main-model" and not primary_up["value"]:
+            return httpx.Response(429, json={"error": {"details": [
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "999s"}]}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": f'{{"by":"{model}"}}'}]}}]})
+
+    settings = Settings(llm_provider="gemini", gemini_api_key="g-test", gemini_requests_per_minute=0,
+                        gemini_extraction_model="main-model", gemini_fallback_models="small-model",
+                        llm_cache_dir=str(tmp_path / "cache"))
+    kwargs = dict(workspace_id="w", task="t", system="s", prompt="p", schema={"type": "object"})
+    with httpx.Client(base_url="https://example.test/v1beta/", transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: None, settings=settings, http_client=http)
+        client.start_trace()
+        assert client.structured(**kwargs) == {"by": "small-model"}
+        trace = client.trace()
+        assert trace[0]["served"] == "small-model" and trace[0]["fallback"]
+        assert not client._cache_path("main-model", "Workspace scope: w\ns", "p", {"type": "object"}).exists()
+        assert client._cache_path("small-model", "Workspace scope: w\ns", "p", {"type": "object"}).exists()
+
+        # While the main model is unavailable, the fallback's own cached answer is reused without a call.
+        before = len(calls)
+        assert client.structured(**kwargs) == {"by": "small-model"}
+        assert len(calls) == before
+
+        # A weak result can be evicted, so the question is asked again later.
+        assert client.forget_fallback_results(trace) == 1
+
+        # Once the main model is back, it answers and that answer is cached under its own key.
+        llm_module._EXHAUSTED.clear()
+        primary_up["value"] = True
+        assert client.structured(**kwargs) == {"by": "main-model"}
+        assert client.structured(**kwargs) == {"by": "main-model"}
+        assert calls.count("main-model") == 2  # one refusal (then skipped while exhausted), one answer; the repeat is cached

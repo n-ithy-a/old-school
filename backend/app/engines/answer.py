@@ -72,6 +72,22 @@ def excerpt(text: str, query: str) -> str:
 
 
 def answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient, embedder: Embedder | None) -> dict:
+    """Answer with verified claims. Reports which models answered; a decline produced by a fallback model is not
+    kept in the cache, so the question is asked again once a stronger model is available."""
+    tracing = hasattr(client, "start_trace")
+    if tracing:
+        client.start_trace()
+    result = _answer(request, retrieval, client, embedder)
+    if tracing:
+        calls = client.trace()
+        result["answered_by"] = sorted({call["served"] for call in calls})
+        result["fallback_used"] = any(call["fallback"] for call in calls)
+        if not result["claims"]:
+            client.forget_fallback_results(calls)
+    return result
+
+
+def _answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient, embedder: Embedder | None) -> dict:
     def call(task, system, payload, schema, *, judge=False, limit=4096):
         return schema.model_validate(client.structured(
             workspace_id=retrieval.workspace_id, task=task, system=system,
