@@ -1,0 +1,69 @@
+# Phase 1 repair notes
+
+The `phase-3` branch referenced a Phase 1 ingest layer that was never committed. This file lists each missing
+name, its callers, and the shape those callers expect. The existing callers and tests define the interface; the
+rebuilt modules are written to fit them.
+
+## `app.db.models`
+
+| Name | Used by | Expected shape |
+| --- | --- | --- |
+| `Workspace` | `extract/extractor.py`, `tests/test_ask.py`, `tests/test_extraction.py` | ORM model with `id` and `name`. `Workspace(id="a", name="A")`. Selected `with_for_update(key_share=True)` and loaded with `session.get(Workspace, id)`. Every workspace-scoped table has a foreign key to `workspaces.id`. |
+| `LLMUsage.workspace_id` | `llm/client.py` callers pass `workspace_id=` | Nullable column so `tests/test_llm.py`, which calls without a workspace, still records usage. |
+
+## `app.db.evidence`
+
+| Name | Used by | Expected shape |
+| --- | --- | --- |
+| `WorkspaceRow` | `db/graph.py` | Mixin providing `workspace_id` (FK to `workspaces.id`) and `id` as a composite primary key in that order, plus `created_at`. `id` defaults to a UUID string and `created_at` to the current UTC time because tests construct rows without them. Matches `tenant_columns()` in migration `0003`. |
+| `Artifact` | `api/extraction.py`, `extract/extractor.py`, `retrieval/hybrid.py` | `id`, `workspace_id`, `content_hash`, and `metadata_json` (JSON) with `title`, `type`, `author`, `created_at` (ISO string or null) and `acl` (an `Acl` dict). `session.get(Artifact, (workspace_id, artifact_id))`. Retrieval casts `metadata_json["acl"]` to JSONB and reads `acl["groups"]` and `acl["visibility"]`. |
+| `Span` | same | `id`, `workspace_id`, `artifact_id`, `file`, `locator`, `text`, `ts` (timezone-aware, nullable), `speaker`, `tsv` (PostgreSQL tsvector used with `@@` and `ts_rank_cd`) and `embedding` (`Vector(384)` on PostgreSQL, JSON elsewhere). The `spans` table is the FK target of `node_sources.span_id`. |
+
+## `app.connectors.base`
+
+| Name | Used by | Expected shape |
+| --- | --- | --- |
+| `Acl` | `api/extraction.py`, `retrieval/hybrid.py`, tests | Pydantic model: `visibility` in public, internal, restricted; `groups` list. `Acl.model_validate(dict).allows(groups=set, member=bool)`. Its decision must agree with the SQL filter in `WorkspaceRetrieval._sql_filters`: public or internal with no groups is visible to members; any visibility is visible when the viewer shares a group. A missing ACL is restricted. |
+| `CanonicalArtifact` | tests | Keyword fields `native_id`, `native_location` (list of paths), `source_system`, `title`, `type`, `created_at` (aware datetime or null), `acl`, `spans`. |
+| `CanonicalSpan` | tests | Keyword fields `locator`, `text`, `file`, optional `ts`. |
+
+## `app.ingest`
+
+| Name | Used by | Expected shape |
+| --- | --- | --- |
+| `ingest.embeddings.Embedder` | extractor, retrieval, answer engine | Protocol with `embed(texts: list[str]) -> list[list[float]]`, 384 dimensions. |
+| `ingest.embeddings.FastEmbedder` | `api/ask.py` | Constructed with no arguments inside an `lru_cache` dependency, so construction must not download weights or require FastEmbed to be installed. |
+| `ingest.parse.timestamp` | extractor, retrieval | Accepts an ISO string, datetime or `None`; returns an aware datetime or `None`. SQLite returns naive datetimes, so naive values are treated as UTC. |
+| `ingest.service.WorkspaceEvidence` | tests | `WorkspaceEvidence(session, workspace_id).write(location=, artifacts=[CanonicalArtifact], embedder=, directory=[])`. Writing an artifact whose `native_id` exists with different content replaces its spans and removes graph nodes, edges, glossary entries and extraction runs derived from it (`test_uncited_output_rolls_back_and_corrections_remove_stale_nodes`). |
+| `python -m app.ingest` | README | `create-workspace NAME`, `folder PATH --workspace ID [--exclude REL]... [--mongo-seeds [DIR]] [--no-embeddings]`, `extract --workspace ID [--no-embeddings]`. |
+
+## Migrations
+
+`0003` declares `down_revision = "0002"` and foreign keys to `workspaces`, `artifacts` and `spans`. Migration
+`0002` must create those tables and add `workspace_id` to `llm_usage`.
+
+## `app.config.Settings`
+
+| Field | Used by |
+| --- | --- |
+| `gemini_api_key` | `api/ask.py` (503 when missing) |
+| `gemini_extraction_model` | `extract/extractor.py` (cache key and default model) |
+| `gemini_judge_model` | extractor record linking, answer rewrite and verification |
+| `echo_review_tokens` | `api/extraction.py`: mapping of secret token to `{workspace_id, groups, admin}` |
+| `echo_review_origin` | `main.py` CORS origin |
+| `anthropic_api_key` | `tests/test_llm.py` constructs `Settings(anthropic_api_key="test")` |
+
+## `app.llm.client.LLMClient`
+
+Callers use `structured(workspace_id=..., task=..., system=..., prompt=..., schema=..., model=..., max_tokens=...)`
+and read `client.settings.gemini_*`. A missing key must surface as `RuntimeError` (Ask maps it to 503), and
+`google.genai.errors.APIError` must propagate (Ask maps it to 502).
+
+`tests/test_llm.py` still exercises an Anthropic-shaped SDK (`sdk.messages.create`, an ephemeral cache control on
+the system prompt, and no `workspace_id`). To avoid changing that test, the client keeps an Anthropic adapter
+and selects it when given an Anthropic SDK. Gemini is the default provider for everything else.
+
+## Dependencies
+
+`google-genai` (imported by `api/ask.py`) and `pgvector` (imported by `db/graph.py`) were missing from
+`requirements.txt`. `requirements-embeddings.txt`, referenced by the README, did not exist.
