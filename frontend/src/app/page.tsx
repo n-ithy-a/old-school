@@ -15,6 +15,7 @@ export default function Home() {
           <a className="phase" href="/ask">Ask</a>
           <a className="phase" href="/records">Evidence review</a>
           <a className="phase" href="/monitor">Premise Monitor</a>
+          <a className="phase" href="/analogies">Similar incidents</a>
         </nav>
       </header>
       <section className="hero">

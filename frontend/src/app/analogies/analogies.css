@@ -1,0 +1,86 @@
+.analogies {
+  max-width: 880px;
+  padding-bottom: 64px;
+}
+.analogies a {
+  color: inherit;
+  text-decoration: none;
+}
+.analogies h1 {
+  margin: 40px 0 22px;
+  font-size: clamp(35px, 7vw, 56px);
+}
+.analogies h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.analogies-panel {
+  background: #162137;
+  border: 1px solid #2a3a54;
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.analogies-form {
+  display: grid;
+  gap: 12px;
+}
+.analogies button, .analogies input, .analogies textarea {
+  background: #0d1320;
+  color: #eef3fc;
+  border: 1px solid #455676;
+  border-radius: 8px;
+  padding: 9px 12px;
+  font: inherit;
+}
+.analogies textarea {
+  width: 100%;
+  resize: vertical;
+}
+.analogies button {
+  cursor: pointer;
+  width: fit-content;
+}
+.analogies button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+.analogies button[aria-pressed="true"] {
+  color: #69ddc1;
+  border-color: #69ddc1;
+}
+.analogies-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.analogies-row h2 {
+  margin-right: auto;
+}
+.analogies-votes {
+  margin-top: 16px;
+}
+.analogies dt {
+  font-weight: 600;
+  color: #69ddc1;
+}
+.analogies dd {
+  margin: 5px 0 16px;
+  line-height: 1.5;
+}
+.analogies figure, .analogies blockquote {
+  margin: 10px 0 4px;
+}
+.analogies blockquote {
+  border-left: 2px solid #69ddc1;
+  padding-left: 10px;
+}
+.analogies figcaption, .analogies-muted {
+  color: #a8b7cf;
+  font-size: 13px;
+}
+.analogies-error {
+  color: #ffb4ab;
+}

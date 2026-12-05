@@ -4,8 +4,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.analogy import router as analogy_router
 from app.api.ask import router as ask_router
 from app.api.extraction import router as extraction_router
+from app.api.github_webhook import router as github_webhook_router
 from app.api.monitor import router as monitor_router
 from app.config import get_settings
 from app.db.session import engine
@@ -20,6 +22,8 @@ app.add_middleware(
 app.include_router(extraction_router)
 app.include_router(ask_router)
 app.include_router(monitor_router)
+app.include_router(analogy_router)
+app.include_router(github_webhook_router)
 
 
 @app.get("/health")

@@ -12,8 +12,12 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_extraction_model: str = "gemini-3.8-flash"
     gemini_judge_model: str = "gemini-3.5-flash-lite"
+    gemini_analogy_model: str = "gemini-3.5-flash-lite"
     echo_review_tokens: dict[str, dict[str, Any]] = Field(default_factory=dict)
     echo_review_origin: str = "http://localhost:3000"
+    github_webhook_secret: str | None = None
+    github_token: str | None = None
+    github_analogy_repos: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 @lru_cache

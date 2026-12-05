@@ -7,6 +7,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 
 from app.connectors.base import CanonicalArtifact, CanonicalSpan
+from app.db.analogy import AnalogyFeedback, AnalogySuggestion
 from app.db.evidence import Artifact, Person, Source, Span
 from app.db.graph import Edge, ExtractionRun, GlossaryEntry, Node, NodeSource
 from app.db.models import Workspace
@@ -129,6 +130,15 @@ class WorkspaceEvidence:
         nodes = set(self.session.scalars(select(NodeSource.node_id).where(
             NodeSource.workspace_id == ws, NodeSource.span_id.in_(span_ids),
         )))
+        suggestions = set(self.session.scalars(select(AnalogySuggestion.id).where(
+            AnalogySuggestion.workspace_id == ws, AnalogySuggestion.node_id.in_(nodes),
+        )))
+        self.session.execute(delete(AnalogyFeedback).where(
+            AnalogyFeedback.workspace_id == ws, AnalogyFeedback.suggestion_id.in_(suggestions),
+        ))
+        self.session.execute(delete(AnalogySuggestion).where(
+            AnalogySuggestion.workspace_id == ws, AnalogySuggestion.id.in_(suggestions),
+        ))
         check_scope = or_(PremiseCheck.span_id.in_(span_ids), PremiseCheck.node_id.in_(nodes))
         checks = set(self.session.scalars(select(PremiseCheck.id).where(
             PremiseCheck.workspace_id == ws, check_scope,

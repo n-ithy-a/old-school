@@ -6,6 +6,7 @@ from app.db.models import Base
 from app.db import evidence  # Registers ingestion tables in the migration metadata.
 from app.db import graph  # Registers graph tables in the migration metadata.
 from app.db import monitor  # Registers premise monitor tables in the migration metadata.
+from app.db import analogy  # Registers the analogy and delivery tables.
 
 config = context.config
 config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
