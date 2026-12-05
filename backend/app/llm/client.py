@@ -124,7 +124,7 @@ class LLMClient:
                                                              max_tokens)
         else:
             text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
-        result = json.loads(text)
+        result = _first_json(text)
         if not isinstance(result, dict):
             raise ValueError("The model returned JSON that was not an object")
         if usage is not None:
@@ -273,3 +273,14 @@ class LLMClient:
         output_tokens = usage.get("output_tokens", usage.get("completion_tokens", 0)) or 0
         details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
         return content[0], (input_tokens, output_tokens, details.get("cached_tokens", 0) or 0)
+
+
+def _first_json(text: str):
+    """Parse the model's JSON; open-weight models sometimes add a code fence or trailing text after the object."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        start = text.find("{")
+        if start < 0:
+            raise
+        return json.JSONDecoder().raw_decode(text[start:])[0]
