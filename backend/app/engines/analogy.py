@@ -4,6 +4,7 @@ import json
 from math import isfinite
 from typing import Literal
 from urllib.parse import urlsplit
+import re
 
 from pydantic import Field
 from sqlalchemy import func, select
@@ -283,7 +284,9 @@ class AnalogyEngine:
                      for span_id, quote in dict.fromkeys((cite.span_id, cite.quote) for cite in sources)]
         identifier = stable_id(self.workspace_id, "analogy", (self.delivery.current_issue_url if self.delivery else "ui"),
                                problem, candidate.node.id)
-        data = {"title": candidate.node.title, "reason": match.reason, "differences": match.differences,
+        data = {"problem": problem[:500], "bridge": jargon_bridge(self.session, self.workspace_id, problem, citations,
+                                                                   candidate.node.title),
+                "title": candidate.node.title, "reason": match.reason, "differences": match.differences,
                 "past_fix": match.past_fix, "citations": [{**item, "date": item["date"].isoformat() if item["date"] else None}
                                                          for item in citations]}
         found = self.session.get(AnalogySuggestion, (self.workspace_id, identifier))
@@ -293,6 +296,32 @@ class AnalogyEngine:
         found.score, found.result_json = score, data
         self.session.flush()
         return {"id": identifier, "score": score, **data}
+
+
+def jargon_bridge(session: Session, workspace_id: str, problem: str, citations: list[dict], title: str) -> list[dict]:
+    """Glossary terms that link the new report's wording to the past fix's wording (same concept, different term)."""
+    from app.db.graph import GlossaryEntry
+
+    def contains(text: str, term: str) -> bool:
+        return bool(term) and re.search(rf"(?<!\w){re.escape(term.casefold())}(?!\w)", text.casefold()) is not None
+
+    entries = session.scalars(select(GlossaryEntry).where(GlossaryEntry.workspace_id == workspace_id)).all()
+    past = " ".join([title, *(item.get("quote") or "" for item in citations)])
+    asked = [entry for entry in entries if contains(problem, entry.term)]
+    found = [entry for entry in entries if contains(past, entry.term)]
+    bridges, seen = [], set()
+    for left in asked:
+        for right in found:
+            same = left.normalized_concept.casefold() == right.normalized_concept.casefold()
+            if not same or left.term.casefold() == right.term.casefold():
+                continue
+            key = (left.term.casefold(), right.term.casefold())
+            if key in seen:
+                continue
+            seen.add(key)
+            bridges.append({"concept": left.normalized_concept, "your_term": left.term, "your_team": left.team,
+                            "their_term": right.term, "their_team": right.team, "approved": bool(right.approved)})
+    return bridges[:3]
 
 
 def vote(session: Session, workspace_id: str, suggestion_id: str, actor: str, helpful: bool) -> None:

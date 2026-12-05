@@ -40,7 +40,7 @@ services:
       LLM_PROVIDER: ${LLM_PROVIDER:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-gemini-3.5-flash-lite}
-      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash}
       GEMINI_ANALOGY_MODEL: ${GEMINI_ANALOGY_MODEL:-gemini-3.5-flash-lite}
       LLM_CACHE_DIR: /cache/llm
       XAI_API_KEY: ${XAI_API_KEY:-}

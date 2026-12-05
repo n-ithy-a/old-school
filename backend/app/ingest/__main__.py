@@ -18,6 +18,8 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("create-workspace")
     create.add_argument("name")
+    ensure = commands.add_parser("ensure-workspace", help="Print the ID of the named workspace, creating it if missing")
+    ensure.add_argument("name")
     ingest = commands.add_parser("folder")
     ingest.add_argument("path", type=Path)
     ingest.add_argument("--workspace", required=True)
@@ -63,6 +65,16 @@ def main() -> None:
             workspace = Workspace(name=args.name)
             session.add(workspace)
             session.flush()
+            result = {"workspace_id": workspace.id}
+        elif args.command == "ensure-workspace":
+            from sqlalchemy import select
+
+            workspace = session.scalars(select(Workspace).where(Workspace.name == args.name)
+                                        .order_by(Workspace.created_at)).first()
+            if workspace is None:
+                workspace = Workspace(name=args.name)
+                session.add(workspace)
+                session.flush()
             result = {"workspace_id": workspace.id}
         else:
             connector = FolderConnector(args.path, exclude=tuple(args.exclude), mongo_seeds=args.mongo_seeds)

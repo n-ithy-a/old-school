@@ -232,3 +232,15 @@ def test_ask_filters_claims_and_scopes_sources_through_http(sessions, monkeypatc
             assert calls == ["rewrite_ask", "draft_answer", "verify_answer"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_claims_that_only_say_evidence_is_silent_are_declined():
+    from app.engines.answer import NON_ANSWER
+
+    for text in ("The evidence does not say who approved the budget.",
+                 "The provided sources do not mention a deadline.",
+                 "There is no information about the vendor in the records."):
+        assert NON_ANSWER.search(text)
+    for text in ("We chose Postgres because the team already ran it.",
+                 "The renewal does not include the analytics add-on."):
+        assert not NON_ANSWER.search(text)

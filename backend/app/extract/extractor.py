@@ -257,9 +257,29 @@ def run_workspace(session_factory: Callable[[], Session], workspace_id: str, cli
                 artifact.id,
             ),
         )]
+    import logging
+
+    from app.llm.client import LLMProviderError
+
     result = {"extracted": 0, "unchanged": 0}
+    throttled = 0
     for artifact_id in artifact_ids:
-        with session_factory() as session, session.begin():
-            outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id)
-            result[outcome] += 1
+        try:
+            with session_factory() as session, session.begin():
+                outcome = Extractor(session, workspace_id, client, embedder).extract(artifact_id)
+        except LLMProviderError as error:
+            if error.status_code in {401, 403} or error.invalid_api_key:
+                raise
+            if error.status_code == 429:
+                throttled += 1
+                logging.getLogger(__name__).warning("Throttled on %s: %s", artifact_id, error.detail)
+                if throttled >= 3:
+                    raise  # quota exhausted: stop now; a re-run resumes where this one ended
+            outcome = "failed"
+        except Exception as error:  # one bad record (e.g. an unverifiable quote) never aborts the run
+            logging.getLogger(__name__).warning("Skipped artifact %s: %s", artifact_id, type(error).__name__)
+            outcome = "failed"
+        else:
+            throttled = 0
+        result[outcome] = result.get(outcome, 0) + 1
     return result

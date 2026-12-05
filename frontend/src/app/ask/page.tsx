@@ -2,6 +2,7 @@
 
 import { FormEvent, useRef, useState } from "react";
 import "./ask.css";
+import { Cite, useToken } from "@/components/echo";
 
 const endpoint = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -36,7 +37,7 @@ function Excerpt({ source }: { source: Source }) {
 }
 
 export default function AskPage() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [open, setOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const [date, setDate] = useState("");
@@ -130,10 +131,12 @@ export default function AskPage() {
               <article className="ask-panel" key={i}>
                 <h2>{turn.question}</h2>
                 {turn.asOf && <p className="ask-muted">Evidence through {turn.asOf.slice(0, 10)} (UTC)</p>}
-                {turn.answer.message && <p>{turn.answer.message}</p>}
+                {turn.answer.claims.length === 0 ? <div className="decline" role="status"><strong>Echo declines to answer.</strong> {turn.answer.message ?? "No verified evidence answers this question."}</div>
+                  : turn.answer.message && <p>{turn.answer.message}</p>}
                 {turn.answer.claims.map((claim, index) => (
                   <div className="ask-claim" key={index}>
                     <p>{claim.text}</p>
+                    {claim.citations.map((citation, k) => <Cite key={`c-${k}`} cite={citation} />)}
                     <ul aria-label="Citations">
                       {claim.citations.map((citation, sourceIndex) => (
                         <li key={`${citation.span_id}-${sourceIndex}`}>
@@ -156,7 +159,7 @@ export default function AskPage() {
             <textarea id="ask-question" required maxLength={2000} rows={3} value={question} disabled={pending}
                       onChange={(event) => setQuestion(event.target.value)} />
             <div className="ask-controls">
-              <label htmlFor="ask-date">As of (UTC)</label>
+              <label htmlFor="ask-date"><strong>As of</strong> (answer with only what was known on this date)</label>
               <input id="ask-date" type="date" value={date} onChange={(event) => setDate(event.target.value)} />
               <button disabled={pending || !question.trim()}>{pending ? "Checking evidence…" : "Ask"}</button>
             </div>

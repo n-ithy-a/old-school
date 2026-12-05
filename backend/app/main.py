@@ -9,6 +9,8 @@ from app.api.ask import router as ask_router
 from app.api.evaluation import router as evaluation_router
 from app.api.extraction import router as extraction_router
 from app.api.github_webhook import router as github_webhook_router
+from app.api.dashboard import router as dashboard_router
+from app.api.decisions import router as decisions_router
 from app.api.monitor import router as monitor_router
 from app.api.sources import router as sources_router
 from app.config import get_settings
@@ -25,6 +27,8 @@ app.include_router(extraction_router)
 app.include_router(ask_router)
 app.include_router(evaluation_router)
 app.include_router(monitor_router)
+app.include_router(decisions_router)
+app.include_router(dashboard_router)
 app.include_router(sources_router)
 app.include_router(analogy_router)
 app.include_router(github_webhook_router)

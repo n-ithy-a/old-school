@@ -22,9 +22,10 @@ from app.db.models import LLMUsage
 
 
 class LLMProviderError(Exception):
-    def __init__(self, status_code: int, *, invalid_api_key: bool = False):
+    def __init__(self, status_code: int, *, invalid_api_key: bool = False, detail: str = ""):
         self.status_code = status_code
         self.invalid_api_key = invalid_api_key
+        self.detail = detail[:300]
         super().__init__(f"Model provider request failed with HTTP {status_code}")
 
 
@@ -168,8 +169,12 @@ class LLMClient:
             if response.status_code == 429:
                 delay = retry_delay(response)
                 delay = min(2 ** limited * 5, 60) if delay is None else delay
-                if delay > max_wait or limited >= 6:
-                    raise LLMProviderError(429)
+                if delay > max_wait or limited >= 12:
+                    try:
+                        detail = str(response.json().get("error", {}).get("message", ""))
+                    except (ValueError, AttributeError):
+                        detail = ""
+                    raise LLMProviderError(429, detail=f"retry in {delay:.0f}s: {detail}")
                 limited += 1
                 time.sleep(delay + 1)
                 continue

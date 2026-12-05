@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import "./sources.css";
+import { Cite, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Counts = Record<string, number>;
@@ -29,7 +30,7 @@ function Changes({ counts }: { counts: Counts }) {
 }
 
 export default function SourcesPage() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [listing, setListing] = useState<Listing | null>(null);
   const [stream, setStream] = useState("");
   const [yaml, setYaml] = useState("");

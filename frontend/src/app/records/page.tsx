@@ -2,6 +2,7 @@
 
 import { FormEvent, useRef, useState } from "react";
 import "./review.css";
+import { Cite, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -136,7 +137,7 @@ function GlossaryCard({ term, editable, onSave }: {
 }
 
 export default function RecordsPage() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [graph, setGraph] = useState<Graph | null>(null);
   const [glossary, setGlossary] = useState<Glossary | null>(null);
   const [tab, setTab] = useState<"records" | "glossary">("records");

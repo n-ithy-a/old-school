@@ -22,11 +22,11 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = None
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     gemini_extraction_model: str = "gemini-3.5-flash-lite"
-    gemini_judge_model: str = "gemini-3.5-flash-lite"
+    gemini_judge_model: str = "gemini-3.5-flash"
     gemini_analogy_model: str = "gemini-3.5-flash-lite"
     # Calls per minute per model (0 disables pacing); 429 waits longer than the maximum are raised.
-    gemini_requests_per_minute: float = 12
-    gemini_max_retry_wait: float = 90
+    gemini_requests_per_minute: float = 14
+    gemini_max_retry_wait: float = 300
     # Every model response is cached on disk by hash(model + prompt). Set to "off" to disable.
     llm_cache_dir: str = DEFAULT_CACHE_DIR
     echo_review_tokens: dict[str, dict[str, Any]] = Field(default_factory=dict)

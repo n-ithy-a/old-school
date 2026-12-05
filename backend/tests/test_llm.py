@@ -97,6 +97,7 @@ def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
         return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"answer":"ok"}'}]}}]})
 
     settings = Settings(llm_provider="gemini", gemini_api_key="g-test", gemini_requests_per_minute=0,
+                        gemini_extraction_model="gemini-3.5-flash-lite",
                         llm_cache_dir=str(tmp_path / "cache"))
     with httpx.Client(base_url="https://example.test/v1beta/", transport=httpx.MockTransport(reply)) as http:
         client = LLMClient(lambda: None, settings=settings, http_client=http)

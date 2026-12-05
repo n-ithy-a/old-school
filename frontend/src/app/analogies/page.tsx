@@ -2,10 +2,12 @@
 
 import { FormEvent, useState } from "react";
 import "./analogies.css";
+import { Cite, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
-type Citation = { span_id: string; file: string; locator: string; quote: string };
+type Citation = { span_id: string; file: string; locator: string; quote: string; date?: string | null; title?: string | null; speaker?: string | null; url?: string | null };
+type Bridge = { concept: string; your_term: string; your_team: string | null; their_term: string; their_team: string | null };
 type Suggestion = {
   id: string;
   title: string;
@@ -14,6 +16,7 @@ type Suggestion = {
   differences: string;
   past_fix: string;
   citations: Citation[];
+  bridge?: Bridge[];
 };
 type SearchResult = { suggestions: Suggestion[]; threshold: number; calibrating: boolean };
 type VoteResult = { saved: boolean; threshold: number; calibrating: boolean };
@@ -26,14 +29,14 @@ async function post<T>(path: string, token: string, payload: object): Promise<T>
     cache: "no-store",
   });
   if (response.status === 401) throw new Error("The workspace review token was not accepted.");
-  if (response.status === 429) throw new Error("Grok's request quota is exhausted. Try again after it resets.");
-  if (response.status === 503) throw new Error("Add a valid xAI API key before searching.");
+  if (response.status === 429) throw new Error("The model request quota is exhausted. Try again after it resets.");
+  if (response.status === 503) throw new Error("Add a valid GEMINI_API_KEY (or XAI_API_KEY) before searching.");
   if (!response.ok) throw new Error("Echo couldn’t complete the request. Try again.");
   return response.json();
 }
 
 export default function AnalogiesPage() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [problem, setProblem] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [votes, setVotes] = useState<Record<string, boolean>>({});
@@ -92,15 +95,15 @@ export default function AnalogiesPage() {
             <header className="analogies-row"><h2>{item.title}</h2><span>Match score {Math.round(item.score * 100)}%</span></header>
             <dl>
               <dt>Why it might match</dt><dd>{item.reason}</dd>
+              {item.bridge && item.bridge.length > 0 && <><dt>Jargon bridge</dt><dd>{item.bridge.map((b) => (
+                <span key={b.your_term + b.their_term} className="bridge-chip">your “{b.your_term}”{b.your_team ? ` (${b.your_team})` : ""} = their “{b.their_term}”{b.their_team ? ` (${b.their_team})` : ""} → {b.concept}</span>
+              ))}</dd></>}
               <dt>Documented past fix</dt><dd>{item.past_fix}</dd>
               <dt>Differences to check</dt><dd>{item.differences}</dd>
             </dl>
             <details>
               <summary>Sources ({item.citations.length})</summary>
-              {item.citations.map((cite) => <figure key={`${cite.span_id}-${cite.quote}`}>
-                <blockquote>{cite.quote}</blockquote>
-                <figcaption>{cite.file} · {cite.locator}</figcaption>
-              </figure>)}
+              {item.citations.map((cite) => <Cite key={`${cite.span_id}-${cite.quote}`} cite={cite} />)}
             </details>
             <div className="analogies-row analogies-votes">
               <button disabled={busy} aria-pressed={votes[item.id] === true} onClick={() => vote(item, true)}>Helpful</button>

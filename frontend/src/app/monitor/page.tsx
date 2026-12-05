@@ -2,19 +2,21 @@
 
 import { FormEvent, useState } from "react";
 import "./monitor.css";
+import { Cite, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const labels: Record<string, string> = {
-  decision_at_risk: "Decision at risk",
+  decision_at_risk: "Decision At Risk",
   re_debate: "Decision reopened",
   stale_document: "Document cites a superseded record",
   overdue_commitment: "Overdue commitment",
 };
 type Review = "open" | "acknowledged" | "dismissed";
-type Citation = { span_id: string; title?: string; quote: string; file: string; locator: string };
+type Citation = { span_id: string; title?: string; quote: string; file: string; locator: string; date?: string | null; speaker?: string | null };
 type Alert = {
   id: string;
   kind: string;
+  target_node_id: string;
   review: Review;
   path: { id: string; title: string; kind: string; version: number }[];
   citations: Citation[];
@@ -43,14 +45,11 @@ async function request<T>(path: string, token: string, body?: object): Promise<T
 }
 
 function Source({ cite }: { cite: Citation }) {
-  return <figure>
-    <blockquote>{cite.quote}</blockquote>
-    <figcaption>{cite.file} · {cite.locator}</figcaption>
-  </figure>;
+  return <Cite cite={cite} />;
 }
 
 export default function MonitorPage() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [data, setData] = useState<Monitor | null>(null);
   const [busy, setBusy] = useState(false);
   const [showDismissed, setShowDismissed] = useState(false);
@@ -118,6 +117,7 @@ export default function MonitorPage() {
             <article className="monitor-card" key={alert.id}>
               <h3>{labels[alert.kind] ?? alert.kind}</h3>
               <p className="monitor-path">{alert.path.map((node) => node.title).join(" → ")}</p>
+              {alert.kind === "decision_at_risk" && <p><a className="monitor-link" href={`/decisions?id=${encodeURIComponent(alert.target_node_id)}`}>Open the decision: why it was made and what broke →</a></p>}
               {alert.kind === "stale_document" && <p>Earlier version {alert.path[0].version} → current version {alert.path.at(-1)?.version}</p>}
               {alert.kind === "re_debate" && <p>{alert.premise_status === "challenged"
                 ? "A visible risk alert challenges one of this decision’s premises."
@@ -146,9 +146,9 @@ export default function MonitorPage() {
           {data.decisions.length === 0 && <p>No decisions are visible.</p>}
           <ul className="monitor-list">{data.decisions.map((decision) => (
             <li key={decision.id}>
-              <span>{decision.title}</span>
+              <a href={`/decisions?id=${encodeURIComponent(decision.id)}`}>{decision.title}</a>
               <span className={decision.at_risk ? "monitor-risk" : "monitor-quiet"}>
-                {decision.at_risk ? "At risk" : "No visible risk alert"}
+                {decision.at_risk ? "At Risk" : "Holding"}
               </span>
             </li>
           ))}</ul>

@@ -133,7 +133,8 @@ def parse_file(path: Path, file: str, artifact_type: str) -> list[CanonicalSpan]
 
 
 def record_spans(row: dict, file: str, index: int, artifact_type: str) -> list[CanonicalSpan]:
-    native = row.get("id") or row.get("number") or row.get("key") or row.get("_id") or index
+    native = (row.get("id") or row.get("key") or row.get("Issue key") or row.get("number") or row.get("_id")
+              or index)
     locator = f"record:{native}"
     if artifact_type == "ticket":
         comments = row.get("comments")

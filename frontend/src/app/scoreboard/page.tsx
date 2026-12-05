@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import "./scoreboard.css";
+import { Cite, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Split = "dev" | "test";
@@ -26,7 +27,7 @@ function Score({ value }: { value?: Metric }) {
 }
 
 export default function Scoreboard() {
-  const [token, setToken] = useState("");
+  const [token, setToken] = useToken();
   const [split, setSplit] = useState<Split>("test");
   const [loaded, setLoaded] = useState<Split | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
