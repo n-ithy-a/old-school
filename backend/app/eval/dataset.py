@@ -152,7 +152,8 @@ class Dataset:
             return None
         targets = tuple(Target(self.titles.get(key, ""), self.revealed[key] if kind in ANALOGIES else refs)
                         for key in target_keys if self.revealed.get(key))
-        if kind in ALERTS and (len(targets) != len(target_keys) or not targets or not all(t.title for t in targets)):
+        # Without world/ titles, alert targets are matched by their cited evidence instead (see scoring).
+        if kind in ALERTS and (len(targets) != len(target_keys) or not targets):
             return None
         if kind in ANALOGIES and not targets:
             return None

@@ -39,19 +39,27 @@ class Scores:
             self.add(kind, "Recall@3", 0 < rank <= 3)
             self.add(kind, "Mean reciprocal rank", 1 / rank if rank else 0)
         else:
-            expected = {normalized(item.title): item for item in case.targets}
+            expected = {normalized(item.title) or f"target-{index}": item for index, item in enumerate(case.targets)}
+
+            def target_for(row):
+                title = normalized(row["title"])
+                if title in expected and any(matches(c, expected[title].evidence) for c in row["citations"]):
+                    return title
+                # No title in the key: an alert hits a target when it cites that target's evidence.
+                return next((key for key, item in expected.items() if not item.title
+                             and any(matches(c, item.evidence) for c in row["citations"])), None)
+
             alerts = [row for row in predictions if row["kind"] == ALERTS[kind] and
-                      (row in scoped or normalized(row["title"]) in expected)]
+                      (row in scoped or normalized(row["title"]) in expected or target_for(row))]
             hits = set()
             unmatched = set()
             for row in alerts:
-                title = normalized(row["title"])
-                target = expected.get(title)
-                if target and any(matches(citation, target.evidence) for citation in row["citations"]):
-                    hits.add(title)
+                key = target_for(row)
+                if key:
+                    hits.add(key)
                 else:
-                    unmatched.add(title)
-            true, found, total = len(hits), len(hits) + len(unmatched - hits), len(expected)
+                    unmatched.add(normalized(row["title"]))
+            true, found, total = len(hits), len(hits) + len(unmatched), len(expected)
             if ALERTS[kind] == "decision_at_risk":
                 self.add(kind, "At-risk precision", true, found)
                 self.add(kind, "At-risk recall", true, total)
