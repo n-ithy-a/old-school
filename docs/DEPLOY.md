@@ -1,6 +1,6 @@
 # EC2 deployment
 
-Target: Ubuntu 24.04 at `13.234.32.226`, with Docker Compose, 8 GB RAM and 4 GB swap. The production Compose file publishes only the web app on port 3000 and API on port 8000. PostgreSQL and MongoDB stay on the internal Compose network.
+Target: Ubuntu 24.04 at `13.234.32.226`, with Docker Compose, 8 GB RAM and 4 GB swap. The host has no GPU; it serves the prepared snapshot and is not used for live corpus extraction. The production Compose file publishes only the web app on port 3000 and API on port 8000. PostgreSQL and MongoDB stay on the internal Compose network.
 
 ## Package on Windows
 

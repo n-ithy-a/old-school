@@ -9,6 +9,7 @@ Branch `final` contains the Groq provider, source-grounded Ask, premise monitori
 - The latest full premise-monitor pass scanned 50 batches: 69 checks added, 31 discarded by validation, and 27 active alerts. A subsequent bounded five-batch repeat added no duplicate checks. The scan can be resumed by invoking the monitor command again.
 - `backend/.cache/llm/` holds successful responses for offline replay. The cache is keyed by provider/model and prompt/schema, and declines are not cached.
 - The production Compose file exposes ports 3000 and 8000 only. PostgreSQL and MongoDB have no host port; `PUBLIC_HOST` sets the frontend API URL at build time and the API origin.
+- The EC2 demo host has no GPU and runs the prepared snapshot without live corpus extraction.
 
 ## Evaluation and demo limits
 
