@@ -166,8 +166,14 @@ def parse_pdf(path: Path, rel: str) -> Parsed:
         for span in paragraphs(page.extract_text() or "", rel, prefix=f"page:{number}/"):
             spans.append(span)
     meta = reader.metadata or {}
-    return Parsed(title=(meta.get("/Title") or path.stem.replace("_", " ")).strip(), spans=spans,
+    title = str(meta.get("/Title") or "").strip()
+    if not title or title.casefold() in PLACEHOLDER_TITLES:
+        title = spans[0].text.splitlines()[0].strip() if spans else path.stem.replace("_", " ")
+    return Parsed(title=title, spans=spans,
                   created_at=timestamp(_pdf_date(meta.get("/CreationDate"))), author=meta.get("/Author") or None)
+
+
+PLACEHOLDER_TITLES = {"(anonymous)", "anonymous", "untitled", "document", "microsoft word - document1"}
 
 
 def _pdf_date(value) -> str | None:
@@ -275,8 +281,18 @@ def _turns(rows: list[tuple[str | None, str, str, int, int]], rel: str, start: d
     return spans
 
 
+VTT_NOTE = re.compile(r"^NOTE\s+(.+?)(?:\s+[-–]\s+(\d{4}-\d{2}-\d{2}(?:[T ][\d:]+)?))?\s*$", re.M)
+HEADER = re.compile(r"^(Meeting|Title|Start|Date|Attendees|Participants)\s*:\s*(.*)$", re.I)
+
+
 def parse_vtt(path: Path, rel: str, start: datetime | None = None) -> Parsed:
     text = read_text(path)
+    title = path.stem.replace("_", " ")
+    extra = {}
+    if note := VTT_NOTE.search(text):
+        title = note.group(1).strip()
+        start = timestamp(note.group(2)) or start
+        extra["noted_start"] = note.group(2)
     rows = []
     for block in re.finditer(r"(?:^|\n\n)(?:[^\n]*\n)?(\S+ --> \S+)[^\n]*\n(.+?)(?=\n\n|\Z)", text, flags=re.S):
         cue = block.group(1).split(" --> ")[0]
@@ -289,19 +305,34 @@ def parse_vtt(path: Path, rel: str, start: datetime | None = None) -> Parsed:
         begin = text.find(line, block.start(2)) if line else -1
         if line:
             rows.append((speaker, cue, line, max(begin, 0), max(begin, 0) + len(line)))
-    return Parsed(title=path.stem.replace("_", " "), spans=_turns(rows, rel, start), created_at=start)
+    return Parsed(title=title, spans=_turns(rows, rel, start), created_at=start, extra=extra)
 
 
 def parse_transcript(path: Path, rel: str, start: datetime | None = None) -> Parsed:
+    """Plain transcripts: optional `Meeting:`/`Start:`/`Attendees:` header lines, then `[hh:mm:ss] Name: text`."""
     text = read_text(path)
     rows = []
     position = 0
+    title = path.stem.replace("_", " ")
+    extra: dict = {}
+    in_header = True
     for line in text.splitlines(keepends=True):
         stripped = line.strip()
         begin = position + line.find(stripped) if stripped else position
         position += len(line)
         if not stripped:
+            in_header = in_header and not rows and not extra
             continue
+        if in_header and (header := HEADER.match(stripped)):
+            key, value = header.group(1).casefold(), header.group(2).strip()
+            if key in {"meeting", "title"}:
+                title = value or title
+            elif key in {"start", "date"}:
+                start = timestamp(value) or start
+            else:
+                extra["attendees"] = [name.strip() for name in value.split(",") if name.strip()]
+            continue
+        in_header = False
         if named := SPEAKER.match(stripped):
             cue, speaker, said = named.groups()
             rows.append((speaker.strip(), cue or "", said.strip(), begin + stripped.find(said), begin + len(stripped)))
@@ -315,7 +346,7 @@ def parse_transcript(path: Path, rel: str, start: datetime | None = None) -> Par
     for span in spans:
         if text[span.start:span.end] != span.text:
             span.text = text[span.start:span.end]
-    return Parsed(title=path.stem.replace("_", " "), spans=spans, created_at=start)
+    return Parsed(title=title, spans=spans, created_at=start, extra=extra)
 
 
 def slack_text(text: str, users: dict[str, str]) -> str:
@@ -362,13 +393,18 @@ def _record_text(record: dict, skip: set[str] = frozenset()) -> str:
     return "\n".join(lines)
 
 
+def issue_key(issue: dict) -> str:
+    return str(issue.get("key") or issue.get("number") or issue.get("id"))
+
+
 def parse_github_issue(issue: dict, rel: str) -> Parsed:
-    number = issue.get("number") or issue.get("id")
+    number = issue.get("key") or issue.get("number") or issue.get("id")
+    label = f"#{number}" if str(number).isdigit() else str(number)
     author = (issue.get("user") or {}).get("login") if isinstance(issue.get("user"), dict) else issue.get("user")
     created = timestamp(issue.get("created_at"))
     labels = [label.get("name") if isinstance(label, dict) else label for label in issue.get("labels", [])]
     header = "\n".join(filter(None, [
-        f"#{number} {issue.get('title', '')}".strip(), f"State: {issue.get('state')}" if issue.get("state") else None,
+        f"{label} {issue.get('title', '')}".strip(), f"State: {issue.get('state')}" if issue.get("state") else None,
         f"Labels: {', '.join(filter(None, labels))}" if labels else None,
     ]))
     spans = [CanonicalSpan(locator=f"issue:{number}/header", text=header, file=rel, ts=created, speaker=author)]
@@ -378,7 +414,7 @@ def parse_github_issue(issue: dict, rel: str) -> Parsed:
         who = (comment.get("user") or {}).get("login") if isinstance(comment.get("user"), dict) else comment.get("user")
         spans += paragraphs(comment.get("body") or "", rel, prefix=f"issue:{number}/comment:{index}/",
                             ts=timestamp(comment.get("created_at")), speaker=who or comment.get("author"))
-    return Parsed(title=f"#{number} {issue.get('title', '')}".strip(), spans=spans, created_at=created, author=author,
+    return Parsed(title=f"{label} {issue.get('title', '')}".strip(), spans=spans, created_at=created, author=author,
                   extra={"labels": labels, "state": issue.get("state"), "closed_at": issue.get("closed_at")})
 
 
@@ -407,6 +443,9 @@ def _pick(row: dict, *names: str) -> str | None:
     return None
 
 
+JIRA_INLINE = re.compile(r"^([^\n()]+?)\s+\(([^)]+)\):\s*(.+)$", re.S)
+
+
 def parse_jira_row(row: dict, rel: str, index: int) -> Parsed:
     key = _pick(row, "Issue key", "Key", "issue_key") or f"row-{index}"
     summary = _pick(row, "Summary", "Title") or key
@@ -417,14 +456,22 @@ def parse_jira_row(row: dict, rel: str, index: int) -> Parsed:
                            speaker=reporter)]
     spans += paragraphs(_pick(row, "Description", "description") or "", rel, prefix=f"row:{index}/description/",
                         ts=created, speaker=reporter)
+    number = 0
     for column in sorted((k for k in row if k.startswith("Comment") and row[k].strip()),
                          key=lambda k: int(k.partition("#")[2] or 1)):
-        when, _, rest = row[column].partition(";")
-        who, _, body = rest.partition(";")
-        if not body:
-            when, who, body = None, None, row[column]
-        spans += paragraphs(body, rel, prefix=f"row:{index}/{column.replace('#', ':')}/", ts=timestamp(when),
-                            speaker=who.strip() if who else None)
+        # Jira exports use either one column per comment ("date;author;body") or one column of comments
+        # separated by "---" lines ("author (date): body").
+        for comment in re.split(r"\n-{3,}\n", row[column]):
+            if match := JIRA_INLINE.match(comment.strip()):
+                who, when, body = match.groups()
+            else:
+                when, _, rest = comment.partition(";")
+                who, _, body = rest.partition(";")
+                if not body:
+                    when, who, body = None, None, comment
+            spans += paragraphs(body, rel, prefix=f"row:{index}/comment:{number}/", ts=timestamp(when),
+                                speaker=who.strip() if who else None)
+            number += 1
     return Parsed(title=f"{key}: {summary}", spans=spans, created_at=created, author=reporter,
                   extra={"key": key, "status": _pick(row, "Status")})
 
