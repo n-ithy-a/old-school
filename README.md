@@ -1,10 +1,10 @@
 # Echo
 
-Echo is a prototype organizational memory system. This repository currently contains **Phase 0 only**: a FastAPI health endpoint, a Next.js shell, a PostgreSQL usage ledger, an Anthropic structured-output adapter, and local services. Evidence ingestion and product features are planned for later phases.
+Echo is a prototype organizational memory system. Phase 3 adds source cited answers and historical questions to workspace evidence review.
 
 ## Run locally
 
-Prerequisites: Docker Desktop with its engine running. Copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY` when using LLM features. Phase 0 health and tests do not need an API key.
+Start Docker Desktop. If you do not have a `.env` file yet, copy `.env.example` to `.env`. The frontend shell, health endpoint, and tests run without an API key.
 
 ```sh
 docker compose up --build
@@ -14,7 +14,7 @@ Visit http://localhost:3000 and http://localhost:8000/health. The health respons
 
 ## Test without Docker
 
-Use Python 3.12 and Node 22:
+Use Python 3.12 and Node 22.
 
 ```sh
 cd backend
@@ -26,7 +26,53 @@ npm run lint
 npm run build
 ```
 
-## Scope
+## Import into a workspace
 
-The attached build prompt defines Phases 1–8. This checkpoint intentionally stops after Phase 0 for review. No dataset, cloud deployment, or live connector is included yet.
+Start PostgreSQL with `docker compose up -d postgres`. From the `backend` directory, install the dependencies and apply the migrations. The first embedding run downloads model weights.
+
+```powershell
+python -m pip install -r requirements.txt -r requirements-embeddings.txt
+python -m alembic upgrade head
+python -m app.ingest create-workspace "Example Company"
+python -m app.ingest folder ../dataset/artifacts --workspace WORKSPACE_ID
+```
+
+Use the ID returned by the workspace command. You can pass an ordinary evidence folder or a Slack export folder in place of `../dataset/artifacts`. Use `--exclude relative/path` for each folder or file to skip. The CLI reports artifact and span counts, unchanged artifacts, and warnings. Use `--no-embeddings` when checking parsing offline. Run the same import without that option to add embeddings.
+
+An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27017/echo --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
+
+See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import behavior and the remaining review checkpoints.
+
+## Extract and review records
+
+Create a Gemini API key in [Google AI Studio](https://aistudio.google.com/api-keys) and set `GEMINI_API_KEY` in the repository's `.env`. Echo defaults to Gemini 3.8 Flash for extraction and Gemini 3.5 Flash-Lite for record matching. You can override them with `GEMINI_EXTRACTION_MODEL` and `GEMINI_JUDGE_MODEL`. Echo sends source text to the Gemini API during extraction.
+
+If you already ran Echo with Docker, rebuild the backend after changing providers:
+
+```powershell
+docker compose up -d --build backend
+```
+
+From `backend`, run these commands after importing the workspace:
+
+```powershell
+python -m alembic upgrade head
+python -m app.ingest extract --workspace WORKSPACE_ID
+```
+
+Run extraction again after each new import. The CLI reports the number of extracted and unchanged artifacts. An unchanged artifact with the same extraction model and schema has no new model calls. Use `--no-embeddings` on the extraction command to use title similarity for merge candidates on a machine without FastEmbed.
+
+Add a review token to `.env`, using a random secret as the JSON key and the imported workspace ID as the scope:
+
+```dotenv
+ECHO_REVIEW_TOKENS='{"REPLACE_WITH_RANDOM_SECRET":{"workspace_id":"WORKSPACE_ID","groups":[],"admin":true}}'
+```
+
+Restart the API after editing tokens. Open [Evidence review](http://localhost:3000/records) and enter the token. Select a record version to see its original quotes. On the Glossary tab, an admin token can edit and approve terms. Group-restricted records require a token with an allowed group. Use separate tokens for separate workspaces.
+
+## Ask questions
+
+Once your workspace has imported evidence, open [Ask Echo](http://localhost:3000/ask) and enter the same review token. Ask a question, then ask a follow-up in the same conversation. Hover over a citation to read the quote or select it to see the quote highlighted in the source span. The **As of** field limits evidence to the end of the selected UTC day. Undated spans are unavailable for historical questions.
+
+Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Gemini drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified.
 
