@@ -1,0 +1,21 @@
+# The images only copy source from backend and frontend.
+*
+!backend/
+!backend/**
+!frontend/
+!frontend/**
+!infra/
+!infra/Dockerfile.backend
+!infra/Dockerfile.frontend
+
+# Exclude local artifacts even inside source directories.
+**/.env
+**/.env.*
+**/.deps
+**/.venv
+**/.pytest_cache
+**/__pycache__
+**/*.pyc
+**/node_modules
+**/.next
+**/*.tsbuildinfo

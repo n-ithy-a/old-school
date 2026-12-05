@@ -9,7 +9,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r backend/requirements-dev.txt
-      - run: pytest -q
+      - run: python -m pytest -q
+        working-directory: backend
+      - run: python -m alembic upgrade head --sql
         working-directory: backend
   frontend:
     runs-on: ubuntu-latest

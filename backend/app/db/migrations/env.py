@@ -1,16 +1,14 @@
-from logging.config import fileConfig
-
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
 from app.config import get_settings
 from app.db.models import Base
+from app.db import evidence  # Registers ingestion tables in the migration metadata.
+from app.db import graph  # Registers graph tables in the migration metadata.
+from app.db import monitor  # Registers premise monitor tables in the migration metadata.
 
 config = context.config
-if config.config_file_name:
-    # The minimal ini has no logging sections.
-    pass
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 target_metadata = Base.metadata
 
 

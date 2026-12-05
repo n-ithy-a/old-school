@@ -7,4 +7,5 @@ node_modules/
 .next/
 *.tsbuildinfo
 backend/.deps/
+dataset/enterprise_rag_phase2/
 

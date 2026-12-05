@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.ask import router as ask_router
 from app.api.extraction import router as extraction_router
+from app.api.monitor import router as monitor_router
 from app.config import get_settings
 from app.db.session import engine
 
@@ -18,6 +19,7 @@ app.add_middleware(
 )
 app.include_router(extraction_router)
 app.include_router(ask_router)
+app.include_router(monitor_router)
 
 
 @app.get("/health")
