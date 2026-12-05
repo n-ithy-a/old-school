@@ -22,6 +22,14 @@ Ask uses workspace token permissions when retrieving evidence and opening source
 
 The API accepts an optional timezone aware `as_of` timestamp. An artifact date and any span date must both fall within the cutoff when present. Undated evidence is excluded from historical answers. Earlier model answers are excluded from follow-up query rewriting. Draft claims need exact quotes from the retrieved text and a separate positive entailment verdict. The API confidence is the fraction of draft claims verified.
 
+## Phase 4
+
+After initial extraction, run a monitor scan when new evidence arrives, or pass `--monitor` to the folder import command. The monitor compares later evidence with current records using keyword overlap and vector similarity when vectors exist. It stores a check only when its verdict matches the record type and any quoted text occurs exactly in the new source. Gemini Flash-Lite judges the comparisons and Gemini Flash gives a second opinion on less confident adverse checks.
+
+PostgreSQL recursively finds decisions that depend on a load-bearing premise. Echo retains the cited path through the dependency graph and flags it for review. A later supporting check can clear the flag. An alert only appears to viewers who can read every source in its path. Human review is stored separately from the check.
+
+The monitor also flags decisions explicitly reopened in a discussion, documents cited by a superseded record when a different artifact supplies the replacement, and explicit commitments past an absolute due date with no completion found in monitored evidence. These detectors use the evidence Echo has scanned.
+
 ## Later checkpoints
 
 - **Analogy and feedback.** Store judge cutoffs and delivery thresholds per workspace. Show calibration status until there is enough feedback. Add the GitHub demo seed script alongside the webhook.

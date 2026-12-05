@@ -1,4 +1,11 @@
 # Disclosures
 
-Phase 0 uses Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, psycopg, Uvicorn, Anthropic's Python SDK, pytest, httpx, PostgreSQL 16 with pgvector, MongoDB 7, Next.js 15, React 19, TypeScript, PostCSS, Node.js 22, Docker Compose, and GitHub Actions. The configured Anthropic model identifiers are `claude-sonnet-5-5` and `claude-haiku-5-5`; no model calls are made by the shell or health endpoint. No API key is stored in the repository. Additional libraries, models, and APIs must be recorded here as they are introduced.
+The foundation uses Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, psycopg, Uvicorn, pytest, httpx, PostgreSQL 16 with pgvector, MongoDB 7, Next.js 15, React 19, TypeScript, PostCSS, Node.js 22, Docker Compose, and GitHub Actions.
 
+## Phase 1 additions
+
+Evidence ingestion uses pgvector-python, python-docx (with lxml), pypdf, and Python's standard library for parsing email, JSON, CSV, and text. FastEmbed runs the BAAI/bge-small-en-v1.5 model locally through ONNX Runtime. Model weights can be downloaded on first use.
+
+## Model provider
+
+The backend uses the Google Gen AI Python SDK (`google-genai`) and Gemini Developer API for structured extraction and record matching. Defaults are `gemini-3.8-flash` for extraction and `gemini-3.5-flash-lite` for record matching. The frontend shell and health endpoint require no model calls. API credentials are read from the environment.

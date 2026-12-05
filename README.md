@@ -1,6 +1,6 @@
 # Echo
 
-Echo is a prototype organizational memory system. Phase 3 adds source cited answers and historical questions to workspace evidence review.
+Echo is a prototype organizational memory system. Phase 4 adds a Premise Monitor that flags decisions when newer evidence challenges an assumption.
 
 ## Run locally
 
@@ -75,4 +75,20 @@ Restart the API after editing tokens. Open [Evidence review](http://localhost:30
 Once your workspace has imported evidence, open [Ask Echo](http://localhost:3000/ask) and enter the same review token. Ask a question, then ask a follow-up in the same conversation. Hover over a citation to read the quote or select it to see the quote highlighted in the source span. The **As of** field limits evidence to the end of the selected UTC day. Undated spans are unavailable for historical questions.
 
 Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Gemini drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified.
+
+## Test the Premise Monitor
+
+Rebuild Echo with `docker compose up -d --build backend frontend`. Run the following from the repository root. Replace `WORKSPACE_ID` with the ID returned by the first command.
+
+```powershell
+docker compose exec -T backend python -m app.ingest create-workspace "Premise Monitor Demo"
+docker compose cp demo/premise backend:/tmp/premise-demo
+docker compose exec -T backend python -m app.ingest folder /tmp/premise-demo/baseline --workspace WORKSPACE_ID --no-embeddings
+docker compose exec -T backend python -m app.ingest extract --workspace WORKSPACE_ID --no-embeddings
+docker compose exec -T backend python -m app.ingest folder /tmp/premise-demo/update --workspace WORKSPACE_ID --no-embeddings --monitor
+```
+
+Open [Premise Monitor](http://localhost:3000/monitor) with a review token for the demo workspace. The price notice challenges the rollout budget assumptions. Expand **Sources** to compare the original decision, its premises, and the new price notice. Admin tokens can acknowledge, dismiss, or reopen an alert.
+
+To scan already imported evidence, run `docker compose exec -T backend python -m app.ingest monitor --workspace WORKSPACE_ID --artifact nimbus-price-increase`. Leave out `--artifact` to scan across the workspace. `--max-batches` limits the number of evidence batches sent to Gemini on a run. Existing checks are reused when their source evidence is unchanged.
 
