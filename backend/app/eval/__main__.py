@@ -52,7 +52,7 @@ def main():
     parser.add_argument("--questions", type=Path)
     parser.add_argument("--group", action="append", default=[])
     parser.add_argument("--label", help="Dataset label shown on the scoreboard")
-    parser.add_argument("--allow-model-calls", choices=("gemini", "xai"),
+            parser.add_argument("--allow-model-calls", choices=("groq", "gemini", "xai"),
                         help="Explicitly authorize sending benchmark questions and evidence excerpts to the configured model provider for this run")
     args = parser.parse_args()
     try:
@@ -62,11 +62,13 @@ def main():
             if session.get(Workspace, args.workspace) is None:
                 parser.error("Workspace not found")
             if not args.allow_model_calls:
-                parser.error("Add --allow-model-calls gemini (or xai) only for benchmark data approved for that provider")
+                parser.error("Add --allow-model-calls groq (or an explicitly configured legacy provider) only for benchmark data approved for that provider")
             dataset = Dataset(args.dataset)
             client = LLMClient(SessionLocal)
+            if args.allow_model_calls != client.provider:
+                parser.error(f"LLM_PROVIDER is {client.provider}; match --allow-model-calls to that provider")
             if not client.settings.llm_api_key:
-                parser.error("Set GEMINI_API_KEY or XAI_API_KEY before running the benchmark")
+                parser.error(f"Set the {client.settings.provider_label} API key before running the benchmark")
             if args.command == "questions":
                 path = args.questions or Path("eval/questions.json")
                 if path.exists():

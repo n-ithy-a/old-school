@@ -12,8 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=("../.env", ".env"), env_ignore_empty=True, extra="ignore")
 
     database_url: str = "postgresql+psycopg://echo:echo@localhost:5432/echo_final"
-    # groq (default, the live provider). gemini and xai remain only when explicitly configured; Echo never switches
-    # provider on its own.
+    # Groq is the only default/live provider. Legacy providers require explicit selection.
     llm_provider: str = "groq"
     groq_api_key: str | None = None
     groq_base_url: str = "https://api.groq.com/openai/v1"

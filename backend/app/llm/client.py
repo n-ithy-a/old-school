@@ -1,4 +1,4 @@
-"""Structured model output (Google Gemini or xAI Grok), disk caching and workspace usage logging.
+"""Structured model output (Groq by default), disk caching and workspace usage logging.
 
 Every successful response is cached on disk keyed by sha256(provider + model + system + prompt + schema), so re-runs
 and live demos make no API calls. Gemini calls are paced per model and 429s wait for the delay the API asks for.
@@ -22,9 +22,12 @@ from app.db.models import LLMUsage
 
 
 class LLMProviderError(Exception):
-    def __init__(self, status_code: int, *, invalid_api_key: bool = False, detail: str = ""):
+    def __init__(self, status_code: int, *, invalid_api_key: bool = False, daily: bool = False,
+                 throttled: bool = False, detail: str = ""):
         self.status_code = status_code
         self.invalid_api_key = invalid_api_key
+        self.daily = daily
+        self.throttled = throttled
         self.detail = detail[:300]
         super().__init__(f"Model provider request failed with HTTP {status_code}")
 
@@ -80,8 +83,9 @@ class LLMClient:
         self.settings = settings or get_settings()
         self.session_factory = session_factory
         self.retries = retries
-        self.provider = getattr(self.settings, "provider", "xai")
-        base_url = self.settings.gemini_base_url if self.provider == "gemini" else self.settings.xai_base_url
+        self.provider = self.settings.provider
+        base_url = {"groq": self.settings.groq_base_url, "gemini": self.settings.gemini_base_url,
+                    "xai": self.settings.xai_base_url}[self.provider]
         self.http = http_client or httpx.Client(
             base_url=base_url.rstrip("/") + "/",
             timeout=httpx.Timeout(180.0, connect=20.0),
@@ -108,9 +112,9 @@ class LLMClient:
         model: str | None = None,
         max_tokens: int = 2048,
     ) -> dict[str, Any]:
-        api_key = self.settings.gemini_api_key if self.provider == "gemini" else self.settings.xai_api_key
-        selected_model = model or (self.settings.gemini_extraction_model if self.provider == "gemini"
-                                   else self.settings.xai_extraction_model)
+        api_key = self.settings.llm_api_key
+        fast_tasks = {"rewrite_ask", "expand_ask_search", "verify_answer"}
+        selected_model = model or (self.settings.fast_model if task in fast_tasks else self.settings.extraction_model)
         system_text = f"Workspace scope: {workspace_id}\n{system}"
 
         def cached(model_name: str) -> dict | None:
@@ -127,9 +131,17 @@ class LLMClient:
             self._record(task, selected_model, selected_model, None)
             return hit
         if not api_key:
-            raise RuntimeError("An LLM API key (GEMINI_API_KEY or XAI_API_KEY) is required for model calls")
+            raise RuntimeError(f"An API key for {self.settings.provider_label} is required for model calls")
         served = selected_model
-        if self.provider == "gemini":
+        if self.provider == "groq":
+            from app.llm.groq import chat_json
+
+            text, usage = chat_json(
+                self.http, api_key, selected_model, system_text, prompt, schema, task, max_tokens,
+                max_wait=float(self.settings.groq_max_throttle_wait), error_type=LLMProviderError,
+                retries=self.retries,
+            )
+        elif self.provider == "gemini":
             text, usage, served = self._gemini_with_fallback(api_key, selected_model, system_text, prompt, schema,
                                                              max_tokens, cached)
             if text is None:  # a fallback model's cached answer, used only while the configured model is unavailable
@@ -138,7 +150,23 @@ class LLMClient:
                 return hit
         else:
             text, usage = self._xai(api_key, selected_model, system_text, prompt, schema, task, max_tokens)
-        result = _first_json(text)
+        try:
+            result = _first_json(text)
+        except (json.JSONDecodeError, ValueError):
+            if self.provider != "groq":
+                raise
+            from app.llm.groq import chat_json
+
+            repair_system = (f"{system_text}\n\nThe previous response was not valid JSON. Return exactly one corrected "
+                            f"JSON object matching this schema, with no prose:\n{json.dumps(schema, separators=(',', ':'))}")
+            repair_prompt = json.dumps({"task": task, "requested_input": prompt, "invalid_response": text},
+                                       ensure_ascii=False)
+            text, usage = chat_json(
+                self.http, api_key, selected_model, repair_system, repair_prompt, schema, f"{task}_repair",
+                max_tokens, max_wait=float(self.settings.groq_max_throttle_wait), error_type=LLMProviderError,
+                retries=self.retries,
+            )
+            result = _first_json(text)
         if not isinstance(result, dict):
             raise ValueError("The model returned JSON that was not an object")
         # The cache key names the model that actually answered: a fallback answer never stands in for the main model.
@@ -157,12 +185,14 @@ class LLMClient:
                     cost_usd=None,
                 ))
                 session.commit()
-        if cache_path is not None:
+        # A model-generated decline is not a successful answer and must be regenerated when quota returns.
+        cache_decline = task == "draft_answer" and isinstance(result.get("claims"), list) and not result["claims"]
+        if cache_path is not None and not cache_decline:
             cache_path.parent.mkdir(parents=True, exist_ok=True)
             temp = cache_path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
             temp.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, cache_path)
-        self._record(task, selected_model, served, cache_path)
+        self._record(task, selected_model, served, cache_path if not cache_decline else None, live=True)
         return result
 
     @staticmethod
@@ -178,11 +208,12 @@ class LLMClient:
         return list(calls)
 
     @staticmethod
-    def _record(task: str, configured: str, served: str, written: Path | None) -> None:
+    def _record(task: str, configured: str, served: str, written: Path | None, *, live: bool = False) -> None:
         calls = getattr(_TRACE, "calls", None)
         if calls is not None:
             calls.append({"task": task, "configured": configured, "served": served,
-                          "fallback": served != configured, "path": str(written) if written else None})
+                          "fallback": served != configured, "live": live,
+                          "path": str(written) if written else None})
 
     @staticmethod
     def forget_fallback_results(calls: list[dict]) -> int:
@@ -190,6 +221,16 @@ class LLMClient:
         removed = 0
         for call in calls:
             if call["fallback"] and call["path"]:
+                Path(call["path"]).unlink(missing_ok=True)
+                removed += 1
+        return removed
+
+    @staticmethod
+    def forget_results(calls: list[dict]) -> int:
+        """Remove intermediate model outputs when Ask declines; only verified answers remain reusable."""
+        removed = 0
+        for call in calls:
+            if call.get("path"):
                 Path(call["path"]).unlink(missing_ok=True)
                 removed += 1
         return removed

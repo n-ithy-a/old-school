@@ -1,5 +1,6 @@
 """Generate atomic claims and return only claims verified against cited source text."""
 import re
+import time
 from collections.abc import Callable
 import json
 
@@ -75,6 +76,7 @@ def answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient
     """Answer with verified claims. Reports which models answered; a decline produced by a fallback model is not
     kept in the cache, so the question is asked again once a stronger model is available."""
     tracing = hasattr(client, "start_trace")
+    started = time.perf_counter()
     if tracing:
         client.start_trace()
     result = _answer(request, retrieval, client, embedder)
@@ -82,8 +84,12 @@ def answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClient
         calls = client.trace()
         result["answered_by"] = sorted({call["served"] for call in calls})
         result["fallback_used"] = any(call["fallback"] for call in calls)
+        result["answered_live"] = any(call.get("live") for call in calls)
+        result["provider"] = client.provider
+        result["elapsed_seconds"] = round(time.perf_counter() - started, 2)
         if not result["claims"]:
             client.forget_fallback_results(calls)
+            client.forget_results(calls)
     return result
 
 
@@ -92,7 +98,7 @@ def _answer(request: AskRequest, retrieval: WorkspaceRetrieval, client: LLMClien
         return schema.model_validate(client.structured(
             workspace_id=retrieval.workspace_id, task=task, system=system,
             prompt=json.dumps(payload, ensure_ascii=False), schema=schema.model_json_schema(),
-            model=client.settings.judge_model if judge else None, max_tokens=limit,
+            max_tokens=limit,
         ))
 
     previous = [turn.content for turn in request.history if turn.role == "user"][-6:]

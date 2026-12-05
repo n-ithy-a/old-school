@@ -81,6 +81,46 @@ def test_grok_structured_request_and_usage_logging(tmp_path):
         assert usage.cost_usd is None
 
 
+def test_groq_is_the_default_live_provider_and_uses_openai_compatible_json(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'groq-usage.db'}")
+    Base.metadata.create_all(engine)
+    with Session(engine) as session:
+        session.add(Workspace(id="test-workspace", name="Test"))
+        session.commit()
+
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+    seen = []
+
+    def reply(request):
+        seen.append(request)
+        assert request.url.path == "/openai/v1/chat/completions"
+        assert request.headers["Authorization"] == "Bearer test-groq"
+        body = json.loads(request.content)
+        assert body["model"] == "mock/groq-success"
+        assert body["messages"][0]["content"] == "Workspace scope: test-workspace\nBe factual"
+        assert body["response_format"]["type"] == "json_schema"
+        return httpx.Response(200, headers={
+            "x-ratelimit-limit-requests": "30", "x-ratelimit-remaining-requests": "29",
+            "x-ratelimit-reset-requests": "1s", "x-ratelimit-limit-tokens": "6000",
+            "x-ratelimit-remaining-tokens": "5800", "x-ratelimit-reset-tokens": "1s",
+        }, json={
+            "choices": [{"message": {"content": '{"answer":"ok"}'}}],
+            "usage": {"prompt_tokens": 31, "completion_tokens": 7},
+        })
+
+    settings = Settings(groq_api_key="test-groq", groq_base_url="https://api.groq.com/openai/v1",
+                        groq_model_main="mock/groq-success", llm_cache_dir=str(tmp_path / "cache"))
+    with httpx.Client(base_url="https://api.groq.com/openai/v1/", transport=httpx.MockTransport(reply)) as http:
+        client = LLMClient(lambda: Session(engine), settings=settings, http_client=http)
+        assert client.provider == "groq"
+        assert client.structured(workspace_id="test-workspace", task="draft", system="Be factual", prompt="Hello",
+                                 schema=schema) == {"answer": "ok"}
+    assert len(seen) == 1
+    with Session(engine) as session:
+        usage = session.scalars(select(LLMUsage)).one()
+        assert (usage.model, usage.input_tokens, usage.output_tokens) == ("mock/groq-success", 31, 7)
+
+
 def test_gemini_retries_429_and_caches_response(tmp_path, monkeypatch):
     import app.llm.client as llm_module
 

@@ -38,18 +38,13 @@ services:
       dockerfile: infra/Dockerfile.backend
     environment:
       DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/${ECHO_DB_NAME:-echo_final}
-      LLM_PROVIDER: ${LLM_PROVIDER:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-gemini-3.5-flash-lite}
-      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash}
-      GEMINI_ANALOGY_MODEL: ${GEMINI_ANALOGY_MODEL:-gemini-3.5-flash-lite}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL_MAIN: ${GROQ_MODEL_MAIN:-openai/gpt-oss-120b}
+      GROQ_MODEL_FAST: ${GROQ_MODEL_FAST:-openai/gpt-oss-20b}
+      GROQ_MAX_THROTTLE_WAIT: ${GROQ_MAX_THROTTLE_WAIT:-20}
       LLM_CACHE_DIR: /cache/llm
-      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-3-flash-preview,gemma-4-31b-it,gemma-4-26b-a4b-it}
-      XAI_API_KEY: ${XAI_API_KEY:-}
-      XAI_BASE_URL: ${XAI_BASE_URL:-https://api.x.ai/v1}
-      XAI_EXTRACTION_MODEL: ${XAI_EXTRACTION_MODEL:-grok-4.3}
-      XAI_JUDGE_MODEL: ${XAI_JUDGE_MODEL:-grok-4.3}
-      XAI_ANALOGY_MODEL: ${XAI_ANALOGY_MODEL:-grok-4.3}
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
@@ -68,14 +63,13 @@ services:
     image: old-school-backend
     environment: &worker_env
       DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/${ECHO_DB_NAME:-echo_final}
-      LLM_PROVIDER: ${LLM_PROVIDER:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_EXTRACTION_MODEL: ${GEMINI_EXTRACTION_MODEL:-gemini-3.5-flash-lite}
-      GEMINI_JUDGE_MODEL: ${GEMINI_JUDGE_MODEL:-gemini-3.5-flash}
-      GEMINI_ANALOGY_MODEL: ${GEMINI_ANALOGY_MODEL:-gemini-3.5-flash-lite}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL_MAIN: ${GROQ_MODEL_MAIN:-openai/gpt-oss-120b}
+      GROQ_MODEL_FAST: ${GROQ_MODEL_FAST:-openai/gpt-oss-20b}
+      GROQ_MAX_THROTTLE_WAIT: ${GROQ_MAX_THROTTLE_WAIT:-20}
       LLM_CACHE_DIR: /cache/llm
-      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite,gemini-3.1-flash-lite-preview,gemini-3-flash-preview,gemma-4-31b-it,gemma-4-26b-a4b-it}
-      XAI_API_KEY: ${XAI_API_KEY:-}
       ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
