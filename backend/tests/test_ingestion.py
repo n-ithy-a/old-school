@@ -49,7 +49,7 @@ def test_manifest_isolates_shared_threads_and_never_reads_evaluation_data(tmp_pa
     a, b = connector.read()
     assert [span.text for span in a.spans] == ["Thread A", "Reply to A"]
     assert [span.text for span in b.spans] == ["Thread B"]
-    assert len(connector.warnings) == 2
+    assert len(connector.warnings) == 3
     assert not b.acl.allows(groups={"engineering"}, member=True)
     assert b.acl.allows(groups={"finance"}, member=True)
 
