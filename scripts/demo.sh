@@ -24,6 +24,6 @@ done
 docker compose exec -T backend python -m app.ingest extract --workspace "$WS"
 docker compose exec -T backend python -m app.ingest monitor --workspace "$WS"
 [ "${SKIP_EVAL:-0}" = "1" ] || docker compose exec -T backend python -m app.eval run --dataset /dataset --workspace "$WS" \
-  --split dev --allow-model-calls gemini --label Northwind
+  --split dev --allow-model-calls gemini --label Northwind --group platform --group product-eng --group cs-team --group leads --group proj-kestrel --group incidents --group random --group announcements
 echo "Dashboard http://localhost:3000 | Decisions /decisions | Ask /ask | Scoreboard /scoreboard | API http://localhost:8000/docs"
 echo "Review token: ECHO_REVIEW_TOKENS in .env (workspace $WS)"

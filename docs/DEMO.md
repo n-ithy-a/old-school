@@ -1,0 +1,66 @@
+# Echo: 5-minute demo script
+
+**Setup (before the audience arrives):** run `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Open http://localhost:3000 and paste the review token key from `ECHO_REVIEW_TOKENS` in `.env`. The UI remembers it. Every answer below has been computed once and is served from the LLM disk cache, so the live demo makes no API calls.
+
+**If anything breaks live:** run `make restore` (or the PowerShell line that `demo.ps1` prints) to load `demo/snapshot.sql`, then reload the page.
+
+---
+
+## 0. Dashboard (20 s)
+
+Open **http://localhost:3000**.
+
+> "This is Northwind's memory: 157 artifacts of chat, email, meetings, docs, tickets and MongoDB records. Echo turned them into decisions, assumptions, commitments and problems. Here are the decisions that are At Risk right now, the latest forgotten fixes, and our score against a plain RAG baseline."
+
+## 1. "Why did we decide X?" → cited answer (45 s)
+
+Open **Ask** and type:
+
+> **Why did we move the shipment event bus to Ripplestream?**
+
+Leave *As of* empty. Echo answers in atomic claims. Each claim carries citations showing the source type, date, author and the exact quote (ADR-009, 2026-02-10: cheapest managed option at $0.36 per 1M events). Click a citation to open the source with the quote highlighted.
+
+## 2. A decision turns At Risk, and the evidence that broke it (60 s)
+
+Open **Decisions** and select **Move the shipment event bus to Ripplestream managed streaming** (or click it on the dashboard).
+
+- **Why:** the decision, who made it and when (2026-02-10).
+- **Assumptions:** the cost assumption ("stays under $0.40 per 1M events") and its status.
+- **Evidence that broke it:** the 2026-07-15 Ripplestream pricing email ($0.52 per 1M events), as a citation.
+- **Timeline:** decided → assumption challenged/broken on 2026-07-15.
+
+Now set **As of = 2026-07-01** and click **Apply**. The decision is **Holding**, because nothing had broken yet. Set **2026-07-20** and it is **At Risk**.
+
+> "Echo remembers *why* we decided, and tells us the day the reason stopped being true. Renewal is 2026-10-01, so there is still time to re-evaluate."
+
+The same alert appears on **Premise Monitor** as "Decision At Risk", with a link back to this view.
+
+## 3. A forgotten fix across teams with different jargon (60 s)
+
+Open **Past fixes** and paste:
+
+> **Customers are seeing "ghost ETAs" after the 2026-09-02 release: the tracking page shows ETAs for deliveries that were already rescheduled.**
+
+Echo links it to Platform's November 2025 postmortem **"stale geo cache after deploy"**. The *Jargon bridge* row shows the team's "ghost ETAs" matched to Platform's "stale cache". The documented old fix is **versioned cache keys**, with citations to the postmortem.
+
+> "Different team, different words, same problem. And the fix was already written down."
+
+## 4. Same question, earlier date → different answer (40 s)
+
+Back on **Ask**, set **As of = 2026-07-01** and ask:
+
+> **What does Ripplestream cost per million events?**
+
+Echo answers $0.36 (from the ADR). Clear *As of* (or set 2026-07-20) and ask again. Now the answer cites the July 15 price increase to $0.52.
+
+## 5. A question with no evidence → Echo declines (20 s)
+
+> **What is Northwind's parental leave policy in Japan?**
+
+Echo shows **"Echo declines to answer"**. No claim survives verification, and an answer that only says "the evidence doesn't say" is not presented as an answer.
+
+## 6. The Scoreboard: Echo beats the baseline (45 s)
+
+Open **Scoreboard** (the admin token is required). Show the latest **dev** and **test** runs: Echo vs the vector-only RAG baseline, per scenario type, scored against the hidden answer key. Only the eval module reads the key. Point at decoy pass (negative controls such as *"Duplicate billing webhooks are not a retry storm"*). Echo stays silent where a naive matcher would raise a false alarm.
+
+See the scores in [FINAL_NOTES.md](FINAL_NOTES.md#eval-results).

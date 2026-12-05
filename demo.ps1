@@ -50,7 +50,7 @@ Run "docker compose exec -T backend python -m app.ingest monitor --workspace $ws
 
 if (-not $SkipEval) {
   Step "Benchmark: dev split, Echo vs plain RAG"
-  Run "docker compose exec -T backend python -m app.eval run --dataset /dataset --workspace $ws --split dev --allow-model-calls gemini --label Northwind"
+  Run "docker compose exec -T backend python -m app.eval run --dataset /dataset --workspace $ws --split dev --allow-model-calls gemini --label Northwind --group platform --group product-eng --group cs-team --group leads --group proj-kestrel --group incidents --group random --group announcements"
 }
 
 Step "Ready"
