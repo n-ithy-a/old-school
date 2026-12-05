@@ -1,0 +1,1 @@
+{"artifact_id":"billing-event-duplicate","native_id":"billing-event-duplicate","source_system":"demo","title":"Billing event applied twice after retries","type":"ticket","files":["billing-incident.txt"],"created_at":"2026-06-01T09:00:00Z","acl":{"visibility":"public","groups":[]}}

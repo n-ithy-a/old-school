@@ -1,0 +1,3 @@
+Incident: The billing consumer applied the same invoice update twice after a retry. After the original update committed, the consumer stopped before acknowledging the message. The queue then redelivered the same message and the consumer applied the update again.
+
+The confirmed mechanism was duplicate processing of a redelivered message after the consumer restarted. The billing team verified a fix: store the stable message ID in the same transaction as the ledger update. A redelivery whose ID is already recorded is acknowledged without repeating the update. The billing team reproduced the restart before and after the fix and observed only one ledger update afterward.
