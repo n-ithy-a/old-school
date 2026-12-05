@@ -63,6 +63,7 @@ function RecordCard({ entry, edges, names }: { entry: Entry; edges: Link[]; name
     <article className="review-card">
       <p className="review-kind">{version.kind}</p>
       <h2>{version.title}</h2>
+      <p><a className="button-link" href={`/graph?id=${encodeURIComponent(entry.versions[0].id)}`}>Explore connections →</a></p>
       <label>
         Version
         <select value={version.id} onChange={(event) => setSelected(event.target.value)}>

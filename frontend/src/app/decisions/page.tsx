@@ -26,6 +26,7 @@ function Detail({ decision }: { decision: Decision }) {
       <h2>{decision.title}</h2>
       <StatusPill status={decision.status} />
     </div>
+    <p><a className="button-link" href={`/graph?id=${encodeURIComponent(decision.id)}`}>Explore connections →</a></p>
     {decision.statement && <p className="lead">{decision.statement}</p>}
     <p className="meta">
       Decided {decision.decided_at ? `on ${decision.decided_at}` : "(date not stated)"}

@@ -12,6 +12,8 @@ type Dashboard = {
 };
 
 const pages = [
+  ["/onboarding", "Start here", "A cited company brief: what we do, who to ask, key decisions, glossary."],
+  ["/graph", "Relationship explorer", "Decisions, assumptions, problems, people and documents, connected."],
   ["/ask", "Ask", "Cited answers, or an honest decline. Pick an as-of date."],
   ["/decisions", "Decisions", "Why each decision was made and which assumptions still hold."],
   ["/monitor", "Premise Monitor", "Alerts when new evidence breaks an assumption."],
@@ -57,6 +59,7 @@ export default function Home() {
       <p className="intro">Echo keeps the assumptions behind every decision, flags decisions At Risk when new evidence breaks
         one, finds forgotten fixes across teams, and answers only with verified citations.</p>
     </section>
+    <a className="start-here" href="/onboarding"><strong>New here?</strong> Start with the company brief →</a>
     {error && <p className="error" role="alert">{error}</p>}
     {!data && !busy && <TokenForm token={token} setToken={setToken} busy={busy} onSubmit={load} label="Open dashboard" />}
     {busy && !data && <Loading label="Loading workspace…" />}

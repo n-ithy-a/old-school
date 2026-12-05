@@ -199,6 +199,7 @@ class AnalogyEngine:
             return result
         signature = self._call("analogy_signature", NORMALIZE, {"report": problem}, Signature, quick=True)
         query = signature_text(signature)
+        self._query_signature = signature
         if not query:
             return result
 
@@ -284,8 +285,18 @@ class AnalogyEngine:
                      for span_id, quote in dict.fromkeys((cite.span_id, cite.quote) for cite in sources)]
         identifier = stable_id(self.workspace_id, "analogy", (self.delivery.current_issue_url if self.delivery else "ui"),
                                problem, candidate.node.id)
-        data = {"problem": problem[:500], "bridge": jargon_bridge(self.session, self.workspace_id, problem, citations,
-                                                                   candidate.node.title),
+        bridge = jargon_bridge(self.session, self.workspace_id, problem, citations, candidate.node.title)
+        mine = getattr(self, "_query_signature", None)
+        theirs = candidate.signature
+        shared = [field for field in ("failure_mode", "component_class", "resource", "trigger_class")
+                  if mine is not None and getattr(mine, field, None) and getattr(theirs, field, None)]
+        if not bridge and shared:
+            # No glossary pair: bridge through the normalized problem signature both reports map to.
+            bridge = [{"concept": " / ".join(f"{getattr(theirs, field)}" for field in shared[:2]),
+                       "your_term": " / ".join(f"{getattr(mine, field)}" for field in shared[:2]),
+                       "your_team": "new report", "their_term": candidate.node.title, "their_team": "past record",
+                       "approved": False, "via": "signature"}]
+        data = {"problem": problem[:500], "bridge": bridge,
                 "title": candidate.node.title, "reason": match.reason, "differences": match.differences,
                 "past_fix": match.past_fix, "citations": [{**item, "date": item["date"].isoformat() if item["date"] else None}
                                                          for item in citations]}
