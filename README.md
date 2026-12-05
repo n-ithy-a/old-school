@@ -37,9 +37,9 @@ python -m app.ingest create-workspace "Example Company"
 python -m app.ingest folder ../dataset/artifacts --workspace WORKSPACE_ID
 ```
 
-Use the ID returned by the workspace command. You can pass an ordinary evidence folder or a Slack export folder in place of `../dataset/artifacts`. Use `--exclude relative/path` for each folder or file to skip. The CLI reports artifact and span counts, unchanged artifacts, and warnings. Use `--no-embeddings` when checking parsing offline. Run the same import without that option to add embeddings.
+Use the ID returned by the workspace command. You can pass an ordinary evidence folder or a Slack export folder in place of `../dataset/artifacts`. Folders named `answer_key`, `world`, `_work`, `eval` or `evaluation` are never read, and linked paths are rejected. Use `--exclude relative/path` for each additional folder or file to skip. The CLI reports artifact and span counts, unchanged artifacts, and warnings. Use `--no-embeddings` when checking parsing offline. Run the same import without that option to add embeddings.
 
-An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27017/echo --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
+An Extended JSON MongoDB seed directory can be imported as raw evidence with `folder ../dataset/seeds/mongo --mongo-seeds --workspace WORKSPACE_ID`, or together with the evidence folder as `folder ../dataset/artifacts --mongo-seeds ../dataset/seeds/mongo --workspace WORKSPACE_ID`. Seed documents without an `acl` field are restricted. To load an individual seed file into a MongoDB collection for the later connector demo, use `mongoimport --uri mongodb://localhost:27017/echo --collection COLLECTION --file PATH_TO_JSON --jsonArray`.
 
 See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import behavior and the remaining review checkpoints.
 
@@ -60,7 +60,7 @@ python -m alembic upgrade head
 python -m app.ingest extract --workspace WORKSPACE_ID
 ```
 
-Run extraction again after each new import. The CLI reports the number of extracted and unchanged artifacts. An unchanged artifact with the same extraction model and schema has no new model calls. Use `--no-embeddings` on the extraction command to use title similarity for merge candidates on a machine without FastEmbed.
+Run extraction again after each new import. The CLI reports the number of extracted and unchanged artifacts. An unchanged artifact with the same extraction model and schema has no new model calls. Use `--no-embeddings` on the extraction command to use title similarity for merge candidates on a machine without FastEmbed. To limit cost while trying Echo, extract one dated slice with `--since 2026-01-01 --until 2026-02-01`; undated artifacts are skipped by a slice.
 
 Add a review token to `.env`, using a random secret as the JSON key and the imported workspace ID as the scope:
 
