@@ -158,3 +158,23 @@ def test_ask_filters_claims_and_scopes_sources_through_http(sessions, monkeypatc
             assert calls == ["rewrite_ask", "draft_answer", "verify_answer"]
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("claim, verdict", [
+    ("The evidence does not state why the contract was renewed.", {"supported": True}),
+    ("Why the contract was renewed is unknown.", {"supported": True, "absence_only": True}),
+])
+def test_claims_that_only_report_missing_evidence_are_declined(sessions, claim, verdict):
+    from app.engines.answer import ABSTAIN, AskRequest, answer
+    from app.llm.fake import FakeLLMClient
+
+    def handler(task, payload):
+        if task == "draft_answer":
+            span = payload["evidence"][0]
+            return {"claims": [{"text": claim, "citations": [{"span_id": span["span_id"], "quote": span["text"]}]}]}
+        return {"verdicts": [{"claim_id": 0, **verdict}]}
+
+    with sessions() as session:
+        result = answer(AskRequest(question="Why was the Cedar contract renewed?"),
+                        WorkspaceRetrieval(session, "a", set()), FakeLLMClient(handler), None)
+    assert result == {"claims": [], "abstained": True, "message": ABSTAIN, "removed_claims": 1, "confidence": 0}
