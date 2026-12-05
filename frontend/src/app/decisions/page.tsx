@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Cite, Citation, Empty, Loading, TokenForm, getJson, shortDate, useToken } from "@/components/echo";
+import { Cite, Citation, Empty, ErrorNote, Loading, NeedsWorkspace, StatusBadge, getJson, shortDate, useToken } from "@/components/echo";
 
 type Evidence = { verdict: string; status: string; date: string | null; confidence: number; citation: Citation };
 type Assumption = {
@@ -16,9 +16,7 @@ type Decision = {
   assumptions: Assumption[]; timeline: Event[];
 };
 
-function StatusPill({ status }: { status: string }) {
-  return <span className={`pill pill-${status.toLowerCase().replace(" ", "-")}`}>{status}</span>;
-}
+const StatusPill = StatusBadge;
 
 function Detail({ decision }: { decision: Decision }) {
   return <article className="panel decision-detail">
@@ -76,7 +74,7 @@ function Detail({ decision }: { decision: Decision }) {
 }
 
 export default function DecisionsPage() {
-  const [token, setToken] = useToken();
+  const [token] = useToken();
   const [asOf, setAsOf] = useState("");
   const [data, setData] = useState<{ as_of: string | null; decisions: Decision[] } | null>(null);
   const [selected, setSelected] = useState("");
@@ -91,6 +89,7 @@ export default function DecisionsPage() {
       const result = await getJson<{ as_of: string | null; decisions: Decision[] }>(
         `/decisions${date ? `?as_of=${encodeURIComponent(date)}` : ""}`, token);
       setData(result);
+      setSelected((current) => current || (result.decisions.find((row) => row.at_risk) ?? result.decisions[0])?.id || "");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Unable to load decisions.");
     } finally {
@@ -115,14 +114,15 @@ export default function DecisionsPage() {
     <h1>Decisions</h1>
     <p className="intro">Why each decision was made, the assumptions it rests on, and whether newer evidence has put it
       At Risk.</p>
-    {error && <p className="error" role="alert">{error}</p>}
-    {!data && !busy && <TokenForm token={token} setToken={setToken} busy={busy} onSubmit={() => load()} />}
-    {busy && !data && <Loading label="Loading decisions…" />}
+    {error && <ErrorNote>{error}</ErrorNote>}
+    {!token && <NeedsWorkspace />}
+    {token && !data && !error && <div className="split"><div className="panel"><Loading lines={6} /></div>
+      <div className="panel"><Loading label="Loading decisions…" lines={8} /></div></div>}
     {data && <>
       <form className="toolbar" onSubmit={(event) => { event.preventDefault(); void load(); }}>
         <label htmlFor="as-of"><strong>As of</strong></label>
         <input id="as-of" type="date" value={asOf} onChange={(event) => setAsOf(event.target.value)} />
-        <button disabled={busy}>{busy ? "Updating…" : "Apply"}</button>
+        <button className="primary" disabled={busy}>{busy ? "Updating…" : "Apply"}</button>
         {asOf && <button type="button" disabled={busy} onClick={() => { setAsOf(""); void load(""); }}>Today</button>}
         <span className="spacer" />
         <label><input type="radio" checked={filter === "all"} onChange={() => setFilter("all")} /> All</label>
@@ -132,7 +132,7 @@ export default function DecisionsPage() {
         {" "}{data.decisions.filter((row) => row.at_risk).length} of {data.decisions.length} decisions At Risk.</p>
       <div className="split">
         <ul className="list">
-          {rows.length === 0 && <Empty>No decisions match.</Empty>}
+          {rows.length === 0 && <Empty icon="decisions">{filter === "risk" ? "No decision is At Risk on this date." : "No decisions extracted yet."}</Empty>}
           {rows.map((row) => (
             <li key={row.id}>
               <button className={row.id === current?.id ? "list-item selected" : "list-item"}

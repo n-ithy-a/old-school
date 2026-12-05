@@ -1,27 +1,20 @@
 .scoreboard { padding-bottom: 4rem; }
-.score-home { color: inherit; font-size: 1.45rem; font-weight: 700; text-decoration: none; }
-.score-heading { margin: 3rem 0 2rem; }
-.score-heading h1 { font-size: clamp(2.5rem, 6vw, 4rem); margin: 0 0 .7rem; }
-.score-heading p, .score-models { color: #a8b7cf; line-height: 1.5; }
-.score-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; padding: 1.2rem; border: 1px solid #2a3a54; border-radius: 12px; background: #162137; }
+.score-heading { margin: 0 0 var(--s3); }
+.score-heading p, .score-models { color: var(--muted); line-height: 1.5; }
+.score-controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; padding: 1.2rem; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .score-controls label, .score-report label { display: flex; flex-direction: column; gap: .45rem; font-size: .87rem; }
 .score-controls label:first-child { flex: 1 1 18rem; }
-.scoreboard input, .scoreboard select, .scoreboard button { min-height: 2.5rem; padding: .5rem .65rem; border: 1px solid #536989; border-radius: 6px; color: #eef3fc; background: #0d1320; font: inherit; }
-.scoreboard button { color: #0d1320; background: #69ddc1; border-color: transparent; font-weight: 700; cursor: pointer; }
-.scoreboard button:disabled { opacity: .65; cursor: default; }
-.score-error { color: #ffb2ac; }
 .score-report { margin-top: 2rem; }
-.score-report select { width: min(100%, 36rem); }
 .score-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .75rem; margin: 1.5rem 0 0; }
-.score-summary div { border: 1px solid #2a3a54; border-radius: 8px; padding: .85rem; background: #162137; }
-.score-summary dt { font-size: .85rem; color: #a8b7cf; }
+.score-summary div { border: 1px solid var(--border); border-radius: 8px; padding: .85rem; background: var(--surface); }
+.score-summary dt { font-size: .85rem; color: var(--muted); }
 .score-summary dd { margin: .45rem 0 0; font-size: 1.35rem; font-weight: 700; }
 .score-table-wrap { overflow-x: auto; }
 .scoreboard table { width: 100%; min-width: 610px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .scoreboard caption { text-align: left; font-size: 1.25rem; font-weight: 700; padding: 1rem 0; }
-.scoreboard th, .scoreboard td { text-align: left; padding: .8rem .7rem; border-bottom: 1px solid #2a3a54; }
-.scoreboard thead { background: #162137; }
+.scoreboard th, .scoreboard td { text-align: left; padding: .8rem .7rem; border-bottom: 1px solid var(--border); }
+.scoreboard thead { background: var(--surface); }
 .scoreboard th[scope="rowgroup"] { text-transform: capitalize; vertical-align: top; max-width: 11rem; }
 .scoreboard th[scope="row"] { font-weight: 400; }
 .score-count { display: grid; gap: .2rem; white-space: nowrap; }
-.score-count small { color: #a8b7cf; }
+.score-count small { color: var(--muted); }

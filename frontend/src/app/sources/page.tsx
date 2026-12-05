@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect } from "react";
 import "./sources.css";
-import { Cite, useToken } from "@/components/echo";
+import { Cite, ErrorNote, Loading, NeedsWorkspace, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Counts = Record<string, number>;
@@ -58,6 +58,11 @@ export default function SourcesPage() {
     event.preventDefault();
     void perform(refresh);
   }
+
+  useEffect(() => {
+    if (token && !listing) void perform(refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   function draft() {
     void perform(async () => {
@@ -115,13 +120,9 @@ export default function SourcesPage() {
     <main className="shell sources">
       <header className="header"><a className="sources-home" href="/">Echo</a><a className="phase" href="/records">Evidence review</a></header>
       <section className="sources-heading"><h1>Sources</h1><p>Connect MongoDB collections and manage imported evidence.</p></section>
-      <form className="source-row" onSubmit={load}>
-        <label>Workspace admin token
-          <input type="password" autoComplete="off" required disabled={busy} value={token} onChange={event => resetToken(event.target.value)} />
-        </label>
-        <button disabled={busy}>Load sources</button>
-      </form>
-      {error && <p className="source-error" role="alert">{error}</p>}
+      {!token && <NeedsWorkspace />}
+      {token && !listing && busy && <Loading label="Loading sources…" lines={4} />}
+      {error && <ErrorNote>{error}</ErrorNote>}
       {status && <p role="status">{status}</p>}
       {listing && <>
         <section className="source-panel" aria-labelledby="map-heading">
@@ -131,7 +132,7 @@ export default function SourcesPage() {
             <button type="button" disabled={busy || !stream.trim()} onClick={draft}>Sample fields</button>
           </div>
           <label className="source-opt-in"><input type="checkbox" checked={useModel} disabled={busy}
-            onChange={event => setUseModel(event.target.checked)} /> Use Grok to suggest fields. Sends field names and types to xAI.</label>
+            onChange={event => setUseModel(event.target.checked)} /> Use the model to suggest fields. Sends field names and types to the model provider.</label>
           {sample && <details><summary>{sample.sampled} records sampled</summary>
             <ul>{Object.entries(sample.fields).map(([field, kinds]) =>
               <li key={field}><code>{field}</code> · {Object.keys(kinds).join(", ")}</li>)}</ul>

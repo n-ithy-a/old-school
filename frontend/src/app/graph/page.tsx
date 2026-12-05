@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Core } from "cytoscape";
-import { Cite, Citation, Empty, Loading, TokenForm, getJson, useToken } from "@/components/echo";
+import { Cite, Citation, Empty, ErrorNote, Loading, NeedsWorkspace, getJson, useToken } from "@/components/echo";
 
 type Node = { id: string; kind: string; title: string; status: string | null; detail: string | null; citations: Citation[] };
 type Edge = { source: string; target: string; type: string };
@@ -22,7 +22,8 @@ function Tree({ graph, onPick }: { graph: Graph; onPick: (id: string) => void })
 }
 
 export default function GraphPage() {
-  const [token, setToken] = useToken();
+  const [token] = useToken();
+  const autoCentered = useRef(false);
   const [center, setCenter] = useState<string | null>(null);
   const [data, setData] = useState<Graph | null>(null);
   const [selected, setSelected] = useState<Node | null>(null);
@@ -38,6 +39,13 @@ export default function GraphPage() {
     try {
       const params = id ? `?center=${encodeURIComponent(id)}&hops=${depth}` : "";
       const graph = await getJson<Graph>(`/graph${params}`, token);
+      if (!id && !autoCentered.current) {
+        // Open on the most connected At Risk decision; "Show all records" still shows the full graph.
+        autoCentered.current = true;
+        const degree = (nodeId: string) => graph.edges.filter((e) => e.source === nodeId || e.target === nodeId).length;
+        const pick = graph.nodes.filter((n) => n.status === "At Risk").sort((a, b) => degree(b.id) - degree(a.id))[0];
+        if (pick) { setCenter(pick.id); return; }
+      }
       setData(graph);
       setSelected(graph.nodes.find((n) => n.id === graph.center) ?? null);
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Unable to load."); }
@@ -61,18 +69,21 @@ export default function GraphPage() {
         ],
         style: [
           { selector: "node", style: { "background-color": (el: cytoscape.NodeSingular) => COLORS[el.data("kind")] ?? "#8fa1bd",
-            label: "data(label)", color: "#eef3fc", "font-size": 10, "text-valign": "bottom", "text-margin-y": 4,
+            label: "data(label)", color: "#e8eef7", "font-size": 10, "text-background-color": "#121a26",
+            "text-background-opacity": 0.85, "text-background-padding": "2px", "text-valign": "bottom", "text-margin-y": 4,
             "text-wrap": "wrap", "text-max-width": "140px", width: 18, height: 18 } },
           { selector: "node[kind = 'document']", style: { shape: "round-rectangle" } },
           { selector: "node[kind = 'person']", style: { shape: "diamond" } },
           { selector: "node[risk = 1]", style: { "border-width": 4, "border-color": "#ff4d6a" } },
           { selector: "node[center = 1]", style: { width: 30, height: 30, "font-weight": "bold" } },
           { selector: "edge", style: { width: 1.5, "line-color": "#455676", "curve-style": "bezier", label: "data(label)",
-            "font-size": 8, color: "#8fa1bd", "target-arrow-shape": "triangle", "target-arrow-color": "#455676" } },
+            "font-size": 8, color: "#8fa1bd", "text-background-color": "#121a26", "text-background-opacity": 1,
+            "text-background-padding": "2px", "target-arrow-shape": "triangle", "target-arrow-color": "#455676" } },
           { selector: ":selected", style: { "border-width": 3, "border-color": "#eef3fc" } },
         ],
+        maxZoom: 1.3,
         layout: { name: data.center ? "concentric" : "cose", animate: false,
-          ...(data.center ? { concentric: (n: cytoscape.NodeSingular) => (n.data("center") ? 10 : n.degree(false)), levelWidth: () => 3, minNodeSpacing: 30 } : {}) } as cytoscape.LayoutOptions,
+          ...(data.center ? { concentric: (n: cytoscape.NodeSingular) => (n.data("center") ? 10 : n.degree(false)), levelWidth: () => 3, minNodeSpacing: 70 } : {}) } as cytoscape.LayoutOptions,
       });
       cy.current.on("tap", "node", (event) => setSelected(data.nodes.find((n) => n.id === event.target.id()) ?? null));
       cy.current.on("dbltap", "node", (event) => { if (!event.target.id().startsWith("doc:")) setCenter(event.target.id()); });
@@ -88,12 +99,12 @@ export default function GraphPage() {
     <h1>Relationship explorer</h1>
     <p className="intro">Decisions, assumptions, problems, people, events and source documents around a record. Click a node
       to see its record and sources, and double-click to re-center.</p>
-    {error && <p className="error" role="alert">{error}</p>}
-    {!data && !busy && !token && <TokenForm token={token} setToken={setToken} busy={busy} onSubmit={() => load()} />}
-    {busy && !data && <Loading label="Loading connections…" />}
+    {error && <ErrorNote>{error}</ErrorNote>}
+    {!token && <NeedsWorkspace />}
+    {token && !data && !error && <div className="panel"><Loading label="Loading connections…" lines={6} /></div>}
     {data && <>
       <div className="toolbar">
-        {center ? <button onClick={() => { setCenter(null); window.history.replaceState(null, "", "/graph"); }}>Show all records</button>
+        {center ? <button onClick={() => { autoCentered.current = true; setCenter(null); window.history.replaceState(null, "", "/graph"); }}>Show all records</button>
           : <span className="meta">All linked records. Pick one to see one or two hops around it.</span>}
         {center && <label>Hops <select value={hops} onChange={(e) => { const h = Number(e.target.value); setHops(h); void load(center, h); }}>
           <option value={1}>1</option><option value={2}>2</option></select></label>}

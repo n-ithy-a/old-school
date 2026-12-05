@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect } from "react";
 import "./scoreboard.css";
-import { Cite, useToken } from "@/components/echo";
+import { Cite, Empty, ErrorNote, Loading, NeedsWorkspace, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 type Split = "dev" | "test";
@@ -28,15 +28,15 @@ function Score({ value }: { value?: Metric }) {
 
 export default function Scoreboard() {
   const [token, setToken] = useToken();
-  const [split, setSplit] = useState<Split>("test");
+  const [split, setSplit] = useState<Split>("dev");
   const [loaded, setLoaded] = useState<Split | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  async function load(event: FormEvent) {
-    event.preventDefault();
+  async function load(event?: FormEvent) {
+    event?.preventDefault();
     setPending(true);
     setError("");
     setLoaded(null);
@@ -60,6 +60,11 @@ export default function Scoreboard() {
     }
   }
 
+  useEffect(() => {
+    if (token) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, split]);
+
   const run = loaded === split ? runs.find(item => item.id === selected) : undefined;
   const echo = new Map(run?.echo.map(row => [metricKey(row), row]));
   const baseline = new Map(run?.baseline.map(row => [metricKey(row), row]));
@@ -76,26 +81,19 @@ export default function Scoreboard() {
         <h1>Scoreboard</h1>
         <p>Compare Echo with a vector-only RAG baseline on saved evaluation runs.</p>
       </section>
+      {!token && <NeedsWorkspace />}
       <form className="score-controls" onSubmit={load}>
-        <label>Workspace admin token
-          <input type="password" autoComplete="off" value={token} onChange={event => {
-            setToken(event.target.value);
-            setLoaded(null);
-            setRuns([]);
-            setSelected("");
-            setError("");
-          }} required disabled={pending} />
-        </label>
         <label>Dataset split
           <select value={split} onChange={event => setSplit(event.target.value as Split)} disabled={pending}>
             <option value="test">Test</option>
             <option value="dev">Development</option>
           </select>
         </label>
-        <button disabled={pending} type="submit">{pending ? "Loading…" : "Load results"}</button>
+        <button disabled={pending} type="submit">{pending ? "Loading…" : "Reload results"}</button>
       </form>
-      {error && <p role="alert" className="score-error">{error}</p>}
-      {loaded === split && !runs.length && <p role="status">No completed {split} runs for this workspace.</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {pending && <Loading label="Loading evaluation runs…" lines={4} />}
+      {loaded === split && !runs.length && <Empty icon="scoreboard">No completed {split === "dev" ? "development" : "test"} runs for this workspace yet. Run the evaluation from the command line (see FINAL_NOTES), then reload.</Empty>}
       {run && (
         <section className="score-report" aria-label="Evaluation results">
           <label>Run

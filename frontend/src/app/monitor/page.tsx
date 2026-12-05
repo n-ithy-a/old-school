@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useState, useEffect } from "react";
 import "./monitor.css";
-import { Cite, useToken } from "@/components/echo";
+import { Cite, Empty, Loading, NeedsWorkspace, StatusBadge, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 const labels: Record<string, string> = {
@@ -68,6 +68,11 @@ export default function MonitorPage() {
     }
   }
 
+  useEffect(() => {
+    if (token && !data && !busy) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
   async function review(id: string, state: Review) {
     setBusy(true);
     setError("");
@@ -97,13 +102,10 @@ export default function MonitorPage() {
       </header>
       <h1>Premise Monitor</h1>
       {error && <p className="monitor-error" role="alert">{error}</p>}
-      {!data ? (
-        <form className="monitor-card monitor-form" onSubmit={load}>
-          <label htmlFor="monitor-token">Workspace review token</label>
-          <input id="monitor-token" type="password" required autoComplete="off" value={token}
-                 onChange={(event) => setToken(event.target.value)} />
-          <button disabled={busy}>{busy ? "Opening…" : "Open workspace"}</button>
-        </form>
+      <p className="intro">Echo re-checks every decision's assumptions as new evidence arrives, and raises an alert the
+        day one is challenged or broken, a commitment goes overdue, or a document still describes a changed decision.</p>
+      {!data ? (token ? <div className="monitor-card"><Loading label="Loading alerts…" lines={4} /></div> :
+        <NeedsWorkspace />
       ) : <>
         <section aria-labelledby="signals-label">
           <div className="monitor-controls">
@@ -112,10 +114,11 @@ export default function MonitorPage() {
                           onChange={(event) => setShowDismissed(event.target.checked)} /> Show dismissed</label>
             <button disabled={busy} onClick={() => load()}>Refresh</button>
           </div>
-          {alerts.length === 0 && <p>No alerts are visible for this workspace token.</p>}
+          {alerts.length === 0 && <Empty icon="monitor">No alerts. Every monitored assumption still holds.</Empty>}
           {alerts.map((alert) => (
             <article className="monitor-card" key={alert.id}>
-              <h3>{labels[alert.kind] ?? alert.kind}</h3>
+              <div className="row-between"><h3>{labels[alert.kind] ?? alert.kind.replaceAll("_", " ")}</h3>
+                <StatusBadge status={alert.kind === "decision_at_risk" ? "At Risk" : "Watch"} /></div>
               <p className="monitor-path">{alert.path.map((node) => node.title).join(" → ")}</p>
               {alert.kind === "decision_at_risk" && <p><a className="monitor-link" href={`/decisions?id=${encodeURIComponent(alert.target_node_id)}`}>Open the decision: why it was made and what broke →</a></p>}
               {alert.kind === "stale_document" && <p>Earlier version {alert.path[0].version} → current version {alert.path.at(-1)?.version}</p>}
@@ -130,7 +133,7 @@ export default function MonitorPage() {
                 {alert.citations.map((cite) => <Source key={`${cite.span_id}-${cite.quote}`} cite={cite} />)}
               </details>
               <div className="monitor-controls">
-                <span>{alert.review === "acknowledged" ? "Acknowledged" : alert.review === "dismissed" ? "Dismissed" : "Open"}</span>
+                <StatusBadge status={alert.review === "acknowledged" ? "Acknowledged" : alert.review === "dismissed" ? "Dismissed" : "Open"} />
                 {data.can_review && alert.review === "open" &&
                   <button disabled={busy} onClick={() => review(alert.id, "acknowledged")}>Acknowledge</button>}
                 {data.can_review && alert.review !== "dismissed" &&
@@ -143,13 +146,11 @@ export default function MonitorPage() {
         </section>
         <section aria-labelledby="decisions-label">
           <h2 id="decisions-label">Decisions</h2>
-          {data.decisions.length === 0 && <p>No decisions are visible.</p>}
+          {data.decisions.length === 0 && <Empty icon="decisions">No decisions extracted yet.</Empty>}
           <ul className="monitor-list">{data.decisions.map((decision) => (
             <li key={decision.id}>
               <a href={`/decisions?id=${encodeURIComponent(decision.id)}`}>{decision.title}</a>
-              <span className={decision.at_risk ? "monitor-risk" : "monitor-quiet"}>
-                {decision.at_risk ? "At Risk" : "Holding"}
-              </span>
+              <StatusBadge status={decision.at_risk ? "At Risk" : "Holding"} />
             </li>
           ))}</ul>
         </section>

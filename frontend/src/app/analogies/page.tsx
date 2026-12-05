@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import "./analogies.css";
-import { Cite, useToken } from "@/components/echo";
+import { Cite, ErrorNote, Loading, NeedsWorkspace, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -75,18 +75,19 @@ export default function AnalogiesPage() {
   return (
     <main className="shell analogies">
       <header className="header"><a className="brand" href="/">Echo</a></header>
-      <h1>Find similar incidents</h1>
+      <h1>Similar incidents</h1>
+      <p className="intro">Describe what is going wrong in your own words. Echo finds past problems that failed the same
+        way, even when another team used different jargon, and shows the fix that worked, with citations.</p>
+      {!token && <NeedsWorkspace />}
       <form className="analogies-panel analogies-form" onSubmit={search}>
-        <label htmlFor="analogy-token">Workspace review token</label>
-        <input id="analogy-token" type="password" required autoComplete="off" value={token} disabled={busy}
-          onChange={(event) => { setToken(event.target.value); setResult(null); setVotes({}); }} />
         <label htmlFor="analogy-problem">What’s happening?</label>
         <textarea id="analogy-problem" required minLength={2} maxLength={4000} rows={4} value={problem} disabled={busy}
           onChange={(event) => setProblem(event.target.value)}
           placeholder="Describe the symptom, when it started, and what changed." />
-        <button disabled={busy || problem.trim().length < 2}>{busy && !result ? "Finding past fixes…" : "Find past fixes"}</button>
+        <button className="primary" disabled={busy || problem.trim().length < 2}>{busy && !result ? "Finding past fixes…" : "Find past fixes"}</button>
       </form>
-      {error && <p className="analogies-error" role="alert">{error}</p>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {busy && !result && <div className="analogies-panel"><Loading label="Finding past fixes…" lines={4} /></div>}
       {result && <section aria-label="Past fixes" aria-live="polite">
         <p className="analogies-muted">Review threshold {Math.round(result.threshold * 100)}%{result.calibrating ? " · Calibrating with feedback" : ""}</p>
         {!result.suggestions.length && <p>No verified match met the review threshold.</p>}

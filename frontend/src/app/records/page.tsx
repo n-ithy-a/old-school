@@ -1,8 +1,8 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import "./review.css";
-import { Cite, useToken } from "@/components/echo";
+import { Cite, Empty, ErrorNote, Loading, NeedsWorkspace, useToken } from "@/components/echo";
 
 const api = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -52,6 +52,7 @@ function valueText(value: unknown): string {
       .map(([key, part]) => `${label(key)}: ${valueText(part)}`).join(", ");
   }
   if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "string" && /^[a-z]+(_[a-z]+)+$/.test(value)) return value.replaceAll("_", " ");
   return String(value ?? "");
 }
 
@@ -88,10 +89,7 @@ function RecordCard({ entry, edges, names }: { entry: Entry; edges: Link[]; name
       )}
       <h3>Evidence</h3>
       {version.citations.map((source) => (
-        <figure key={`${source.span_id}-${source.quote}`}>
-          <blockquote>{source.quote}</blockquote>
-          <figcaption>{source.file} · {source.locator} · {source.role}</figcaption>
-        </figure>
+        <Cite key={`${source.span_id}-${source.quote}`} cite={source} />
       ))}
     </article>
   );
@@ -128,10 +126,7 @@ function GlossaryCard({ term, editable, onSave }: {
         </form>
       ) : <p>{term.concept}</p>}
       {term.examples.map((source) => (
-        <figure key={`${source.span_id}-${source.quote}`}>
-          <blockquote>{source.quote}</blockquote>
-          <figcaption>{source.file} · {source.locator}</figcaption>
-        </figure>
+        <Cite key={`${source.span_id}-${source.quote}`} cite={source} />
       ))}
     </article>
   );
@@ -147,8 +142,8 @@ export default function RecordsPage() {
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
 
-  async function open(event: FormEvent) {
-    event.preventDefault();
+  async function open(event?: FormEvent) {
+    event?.preventDefault();
     setError("");
     setLoading(true);
     try {
@@ -164,6 +159,11 @@ export default function RecordsPage() {
       setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (token && !graph && !loading) void open();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
 
   async function save(id: string, concept: string, approved: boolean) {
     const session = generation.current;
@@ -203,16 +203,12 @@ export default function RecordsPage() {
         <a href="/" className="brand">Echo</a>
         {graph && <button onClick={close}>Close workspace</button>}
       </header>
-      <h1>Evidence review</h1>
-      {!graph && (
-        <form onSubmit={open} className="review-card review-login">
-          <label>Workspace review token
-            <input type="password" required autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} />
-          </label>
-          <button disabled={loading}>{loading ? "Opening…" : "Open workspace"}</button>
-        </form>
-      )}
-      {error && <p role="alert" className="review-error">{error}</p>}
+      <h1>Records</h1>
+      <p className="intro">Everything Echo extracted from the sources: decisions, assumptions, problems, commitments and
+        events, each with its versions, links and the quotes it came from. Review glossary terms on the second tab.</p>
+      {token && loading && !graph && <Loading label="Loading records…" lines={5} />}
+      {!token && <NeedsWorkspace />}
+      {error && <ErrorNote>{error}</ErrorNote>}
       {graph && (
         <>
           <nav className="review-tabs" aria-label="Workspace review">
@@ -227,14 +223,14 @@ export default function RecordsPage() {
                   {kinds.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </label>}
-              {visible.length === 0 && <p>No evidence records are available to this workspace token.</p>}
+              {visible.length === 0 && <Empty icon="records">No records yet. Import sources and run extraction to fill this view.</Empty>}
               <div className="review-list">
                 {visible.map((entry) => <RecordCard key={entry.entity_id} entry={entry} edges={graph.edges} names={names} />)}
               </div>
             </>
           ) : (
             <div className="review-list">
-              {!glossary?.entries.length && <p>No glossary terms have been extracted.</p>}
+              {!glossary?.entries.length && <Empty>No glossary terms have been extracted yet.</Empty>}
               {glossary?.entries.map((term) => (
                 <GlossaryCard key={term.id} term={term} editable={glossary.can_review} onSave={save} />
               ))}
