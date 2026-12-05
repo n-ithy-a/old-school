@@ -45,3 +45,18 @@ def health() -> dict[str, str]:
         return JSONResponse(status_code=503, content={"status": "degraded", "database": "unavailable"})
     return {"status": "ok", "database": "ok"}
 
+
+@app.get("/health/llm")
+def llm_health() -> dict:
+    from app.llm.groq import status_snapshot
+
+    settings = get_settings()
+    status = status_snapshot()
+    state = status["state"]
+    if settings.provider != "groq":
+        state = "offline"
+    elif state == "unknown":
+        state = "offline"
+    return {"provider": settings.provider, "state": state, "model": status["model"],
+            "at": status["at"], "limits": status["limits"]}
+

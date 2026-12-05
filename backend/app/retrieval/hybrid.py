@@ -150,7 +150,7 @@ class WorkspaceRetrieval:
                 expansion.extend((term.term, term.normalized_concept))
         return " ".join([query, *dict.fromkeys(expansion[:12])])
 
-    def retrieve(self, query: str, embedder: Embedder | None) -> list[Evidence]:
+    def retrieve(self, query: str, embedder: Embedder | None, *, max_spans: int = MAX_SPANS) -> list[Evidence]:
         query = self._glossary_query(query)
         tokens = list(dict.fromkeys(words(query)))[:32]
         if not tokens:
@@ -186,7 +186,7 @@ class WorkspaceRetrieval:
                                 if self._evidence(span, artifact) is not None})[:CANDIDATE_LIMIT]
         direct = fuse(lexical, semantic)
         graph = self._graph(tokens, direct[:10], vector)
-        ranked = fuse(lexical, semantic, graph)[:MAX_SPANS]
+        ranked = fuse(lexical, semantic, graph)[:max(1, min(max_spans, MAX_SPANS))]
         evidence = self.get(set(ranked))
         return [evidence[key] for key in ranked if key in evidence]
 

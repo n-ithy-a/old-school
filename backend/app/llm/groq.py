@@ -29,6 +29,11 @@ def _set_status(state: str, model: str | None = None, detail: str = "") -> None:
                       at=datetime.now(timezone.utc).isoformat())
 
 
+def status_snapshot() -> dict[str, Any]:
+    with _LOCK:
+        return {**STATUS, "limits": {key: dict(value) for key, value in STATUS["limits"].items()}}
+
+
 def _duration(value: str | None) -> float | None:
     """Parse Groq durations such as "7.5s", "1m26.4s", "2h3m" or a plain number of seconds."""
     if not value:
@@ -199,8 +204,9 @@ def _try_again(message: str) -> str | None:
 
 def check(api_key: str | None, base_url: str, models: list[str], http: httpx.Client | None = None) -> dict:
     """Key validity and model availability from /models (free), plus the last seen rate-limit headers."""
-    result: dict[str, Any] = {"provider": "groq", "key": "missing", "models": {}, "limits": STATUS.get("limits", {}),
-                              "state": STATUS.get("state"), "detail": STATUS.get("detail")}
+    state = status_snapshot()
+    result: dict[str, Any] = {"provider": "groq", "key": "missing", "models": {}, "limits": state["limits"],
+                              "state": state["state"], "detail": state["detail"]}
     if not api_key:
         return result
     client = http or httpx.Client(base_url=base_url.rstrip("/") + "/", timeout=20)
@@ -220,7 +226,38 @@ def check(api_key: str | None, base_url: str, models: list[str], http: httpx.Cli
     result["key"] = "ok"
     result["models"] = {model: model in available for model in models}
     _remember_limits("models", response.headers)
-    result["limits"] = STATUS.get("limits", {})
-    if result["state"] in {"unknown", "invalid", "offline"}:
-        result["state"] = "live"
+    # A tiny JSON completion exposes the same rate-limit headers as production requests.
+    # Keep these probes intentionally small; a quota error is still useful status information.
+    for model in models:
+        if model not in available:
+            continue
+        try:
+            probe = client.post("chat/completions", headers={"Authorization": f"Bearer {api_key}"}, json={
+                "model": model,
+                "messages": [{"role": "user", "content": "Return exactly {\"ok\":true}."}],
+                "max_completion_tokens": 16,
+                "response_format": {"type": "json_object"},
+            })
+        except httpx.HTTPError as error:
+            _set_status("offline", model, type(error).__name__)
+            continue
+        _remember_limits(model, probe.headers)
+        if probe.status_code in {401, 403}:
+            _set_status("invalid", model, "The GROQ_API_KEY was rejected")
+            result.update(key="invalid", state="invalid", detail="The GROQ_API_KEY was rejected")
+            break
+        if probe.status_code == 429:
+            message = _error_message(probe)
+            daily = bool(re.search(r"per day|\(TPD\)|\(RPD\)|daily quota|daily limit", message, re.I))
+            _set_status("limit" if daily else "throttled", model, "Daily limit reached" if daily else "Per-minute limit reached")
+            result.update(state="limit" if daily else "throttled",
+                          detail="Daily limit reached" if daily else "Per-minute limit reached")
+            continue
+        if probe.is_success:
+            _set_status("live", model)
+        else:
+            _set_status("error", model, f"HTTP {probe.status_code}")
+    result["limits"] = status_snapshot()["limits"]
+    if result["state"] in {"unknown", "invalid", "offline"} and result["key"] == "ok":
+        result["state"] = status_snapshot()["state"]
     return result
