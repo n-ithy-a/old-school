@@ -32,4 +32,31 @@ Branch `final`, cut from `phase-7` for the hackathon review.
 - Premise monitor: 201 evidence batches and 638 checks. The full-workspace run hit the 200-batch cap, so the Ripplestream pricing email was then checked with `--artifact`. Active alerts: 3 decisions At Risk (Ripplestream since 2026-07-15, Postgres-as-primary since 2026-07-02, carrier-code partitioning since 2026-07-09), 13 overdue commitments, 5 re-debates and 4 stale documents.
 - Decoys: the decoy events (GPU price change, duplicate billing webhooks, web-app memory leak) raised no At Risk alert. See the eval decoy-pass figures below.
 
-See the end of this file for the final counts, and for the eval runs and any skipped scenarios.
+
+## Eval results
+
+**One dev run is stored (`/scoreboard`, dev split).** It scored 7 of 16 scenarios. Echo and the vector-only RAG baseline were evaluated on the same snapshot, and Gemini served the calls.
+
+| Scenario type | Metric | Echo | Baseline | n |
+|---|---|---:|---:|---:|
+| forgotten_analogous_solution | Recall@1 / Recall@3 / MRR | 0% | 50% | 4 |
+| recurring_problem | Recall@1 / Recall@3 / MRR | 0% | 0% | 1 |
+| negative_control | False-alert rate (lower is better) | **0%** | 100% | 2 |
+
+Echo does **not** beat the baseline on this run, except on decoys. Echo raised no false alarm, while the baseline flagged both decoys. In the eval, the analogy query is the raw update text (a Slack message or ticket) prefixed with "Which earlier incidents used fixes relevant to this new report?". No candidate cleared Echo's 0.74 evidence gate, so Echo returned nothing. Asked in natural problem language in the live UI, the same engine found the right past fix for all 4 demo problems (see Data state). The gate trades recall for precision. Tuning it on dev (the allowed minimum is 0.65) was started but cut by quota.
+
+**Skipped scenarios (dev: 9 of 16).** All 9 alert-type scenarios (SCN-01, 04, 05 broken_assumption; SCN-07 cascading; SCN-17 re_debated; SCN-19 contradiction; SCN-20 stale_document; SCN-21 forgotten_commitment; SCN-22 knowledge_at_risk) were skipped. The harness took target titles from `dataset/world/`, which is not shipped and must not be read. Commit `37e3cca` changes the eval to match alert targets by cited evidence instead. The re-run with that fix failed partway with HTTP 400 from `gemini-3.1-flash-lite-preview`, the last free model with quota, so no run with the fix is stored. These scenarios are Echo's strongest: Ripplestream (SCN-01) is correctly At Risk from 2026-07-15 in the product.
+
+**Test split: not run.** The free-tier daily quota was exhausted on `gemini-3.5-flash-lite`, `gemini-3.5-flash`, `gemini-3.1-flash-lite` and `gemini-3-flash-preview`. `gemma-4-31b-it` was returning 503 (overloaded). Per instructions, no paid model was used. To finish once quota resets (about 24 h), run `python -m app.eval run --dataset ../dataset --workspace 5e14a0ca-c9ee-4094-ad8b-5db9172ce7a2 --split dev|test --allow-model-calls gemini --label Northwind` with the eight `--group` flags from `demo.ps1`. Completed calls are served from the cache.
+
+## Cut
+
+- Test-split eval and a dev re-run with evidence-matched alerts (quota).
+- Analogy gate tuning on dev (quota).
+- "Brief me on <X>" box (Step 2.5 bonus). Use Ask instead.
+- Automatic approval of a MongoDB source mapping. Approval stays a deliberate admin step on `/sources`; the sync worker picks it up.
+
+## Snapshot
+
+`demo/snapshot.sql` (pg_dump of `echo_final`, about 6 MB) is kept out of git because it contains dataset-derived evidence. Restore it with `make restore`, or in PowerShell:
+`docker compose exec -T postgres psql -U echo -d postgres -c "drop database if exists echo_final" -c "create database echo_final"; Get-Content demo/snapshot.sql | docker compose exec -T postgres psql -U echo -d echo_final`

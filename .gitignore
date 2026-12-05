@@ -25,3 +25,5 @@ dataset/eval/responses/
 /backend/eval/
 /eval/
 dataset/
+# Database snapshot contains dataset-derived evidence: keep local
+demo/snapshot.sql

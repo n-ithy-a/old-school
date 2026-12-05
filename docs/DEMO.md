@@ -73,8 +73,12 @@ Echo answers **$0.52 per 1M events**, citing the newer list-price evidence. (Use
 
 Echo shows **"Echo declines to answer"**. No claim survives verification, and an answer that only says "the evidence doesn't say" is not presented as an answer.
 
-## 6. The Scoreboard: Echo beats the baseline (45 s)
+## 6. The Scoreboard (45 s): be honest
 
-Open **Scoreboard** (the admin token is required). Show the latest **dev** and **test** runs: Echo vs the vector-only RAG baseline, per scenario type, scored against the hidden answer key. Only the eval module reads the key. Point at decoy pass (negative controls such as *"Duplicate billing webhooks are not a retry storm"*). Echo stays silent where a naive matcher would raise a false alarm.
+Open **Scoreboard** (the admin token is required). The stored dev run compares Echo with a vector-only RAG baseline, scored against a hidden answer key that only the eval module reads.
 
-See the scores in [FINAL_NOTES.md](FINAL_NOTES.md#eval-results).
+- **Decoys (negative controls): Echo's false-alert rate is 0%, the baseline's is 100%.** Echo stayed silent on "duplicate billing webhooks" and "web-app memory leak", where a naive matcher raised false alarms.
+- **Past-fix recall: the baseline wins (50% vs 0%) in this run.** Echo's evidence gate (0.74) rejected every candidate when given the raw Slack/ticket text. Say it plainly: Echo is tuned to say nothing rather than guess. In step 3 the same engine found the right fix for natural problem descriptions.
+- At Risk scenarios were not scored in this run (see FINAL_NOTES). Show them live instead: step 2's Ripplestream case is exactly scenario SCN-01 (flagged At Risk on 2026-07-15).
+
+See [FINAL_NOTES.md](FINAL_NOTES.md#eval-results).
