@@ -206,6 +206,15 @@ class LLMClient:
                 failures += 1
                 time.sleep(min(2 ** failures, 30))
                 continue
+            # Some models (e.g. Gemma) cannot serve a large response schema. Ask for plain JSON instead, with the
+            # schema in the instructions; the caller still validates the result against its model.
+            if (response.status_code == 400 and "too many states" in response.text
+                    and "responseJsonSchema" in payload["generationConfig"]):
+                payload["generationConfig"].pop("responseJsonSchema")
+                payload["systemInstruction"]["parts"][0]["text"] = (
+                    f"{system}\n\nReturn only one JSON object (no prose, no code fence) that matches this JSON "
+                    f"Schema:\n{json.dumps(schema, separators=(',', ':'))}")
+                continue
             invalid = response.status_code in {400, 401, 403} and "api key" in response.text.lower()
             raise LLMProviderError(response.status_code, invalid_api_key=invalid)
         data = response.json()
