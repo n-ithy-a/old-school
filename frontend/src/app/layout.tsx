@@ -12,7 +12,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body>
         <Nav />
-        {children}
+        <div className="app-main">{children}</div>
       </body>
     </html>
   );
