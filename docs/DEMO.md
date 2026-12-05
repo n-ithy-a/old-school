@@ -1,6 +1,6 @@
 # Echo: 5-minute demo script
 
-**Setup (before the audience arrives):** run `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Open http://localhost:3000 and paste the review token key from `ECHO_REVIEW_TOKENS` in `.env`. The UI remembers it. Every answer below has been computed once and is served from the LLM disk cache, so the live demo makes no API calls.
+**Setup (before the audience arrives):** run `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Open http://localhost:3000, click the workspace switcher in the top bar, choose **Add workspace** and paste the Northwind review token key from `ECHO_REVIEW_TOKENS` in `.env`. Add the Brightwater Clinics token the same way. The switcher remembers both, and the badge next to it shows whether the token is an admin token. Every answer below has been computed once and is served from the LLM disk cache, so the live demo makes no API calls.
 
 **If anything breaks live:** run `make restore` (or the PowerShell line that `demo.ps1` prints) to load `demo/snapshot.sql`, then reload the page.
 
@@ -8,15 +8,15 @@
 
 ## 0. First day at Northwind (40 s)
 
-On the dashboard, click **"New here? Start with the company brief"** (**/onboarding**).
+On the **Overview** page, click **"New here? Start with the company brief"** (**/onboarding**).
 
 > "Imagine it's your first day. Echo writes you a company brief from Northwind's own records, and every sentence is a verified claim with its source."
 
 Scroll through what Northwind does, the key decisions and *why*, who to ask about what, what's happening now, and the glossary. Open **Move the shipment event bus to Ripplestream** and click **Explore connections**. The graph shows the decision, its assumptions, who decided it, and the source documents. Click a node to see its record and quotes, and double-click to re-center.
 
-## 0b. Dashboard (20 s)
+## 0b. Overview (20 s)
 
-Open **http://localhost:3000**.
+Click **Overview** in the sidebar.
 
 > "This is Northwind's memory: 157 artifacts of chat, email, meetings, docs, tickets and MongoDB records. Echo turned them into decisions, assumptions, commitments and problems. Here are the decisions that are At Risk right now, the latest forgotten fixes, and our score against a plain RAG baseline."
 
@@ -30,7 +30,7 @@ Leave *As of* empty. Echo answers in atomic claims. Each claim carries citations
 
 ## 2. A decision turns At Risk, and the evidence that broke it (60 s)
 
-Open **Decisions** and select **Move the shipment event bus to Ripplestream managed streaming** (or click it on the dashboard).
+Open **Decisions & At-Risk** and select **Move the shipment event bus to Ripplestream managed streaming** (it opens selected, or click it on the Overview page).
 
 - **Why:** the decision, who made it and when (2026-02-10).
 - **Assumptions:** the cost assumption ("stays under $0.40 per 1M events") and its status.
@@ -41,11 +41,11 @@ Now set **As of = 2026-07-01** and click **Apply**. The decision is **Holding**,
 
 > "Echo remembers *why* we decided, and tells us the day the reason stopped being true. Renewal is 2026-10-01, so there is still time to re-evaluate."
 
-The same alert appears on **Premise Monitor** as "Decision At Risk", with a link back to this view.
+The same alert appears on **Monitor** as "Decision At Risk", with a link back to this view.
 
 ## 3. A forgotten fix across teams with different jargon (60 s)
 
-Open **Past fixes** and paste:
+Open **Similar incidents** and paste:
 
 > **Customers are seeing "ghost ETAs" after the 2026-09-02 release: the tracking page shows ETAs for deliveries that were already rescheduled.**
 
@@ -72,6 +72,12 @@ Echo answers **$0.52 per 1M events**, citing the newer list-price evidence. (Use
 > **What is Northwind's parental leave policy in Japan?**
 
 Echo shows **"Echo declines to answer"**. No claim survives verification, and an answer that only says "the evidence doesn't say" is not presented as an answer.
+
+## 5b. Any company, same format (30 s)
+
+In the top bar, switch to **Brightwater Clinics**. That is a second, fictional company (dental clinics in Porto, 9 artifacts: Slack, email, docs, a meeting and tickets), imported with the same command and no code changes. The Overview, Start here and Decisions pages now show only Brightwater's records. Ask *"Which autoclave vendor did we choose, and why?"* and the citations come only from Brightwater's sources. Switch back to Northwind: none of Brightwater's evidence appears there.
+
+> "Echo isn't tuned to one dataset. Point it at any export in this format and each workspace stays isolated."
 
 ## 6. The Scoreboard (45 s): be honest
 
