@@ -1,90 +1,48 @@
-# Echo: 5-minute demo script
+# Echo demo: verified run
 
-**Setup (before the audience arrives):** run `powershell -ExecutionPolicy Bypass -File .\demo.ps1`. Open http://localhost:3000, click the workspace switcher in the top bar, choose **Add workspace** and paste the Northwind review token key from `ECHO_REVIEW_TOKENS` in `.env`. Add the Brightwater Clinics token the same way. The switcher remembers both, and the badge next to it shows whether the token is an admin token. Every answer below has been computed once and is served from the LLM disk cache, so the live demo makes no API calls.
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\demo.ps1` from a fresh PowerShell window. It is safe to run again: Northwind's 162 artifacts are left unchanged, the monitor performs a five-batch bounded pass, and the dev benchmark is opt-in with `-RunEval`. The Groq key and review tokens must be set in `.env`.
 
-**If anything breaks live:** run `make restore` (or the PowerShell line that `demo.ps1` prints) to load `demo/snapshot.sql`, then reload the page.
+Open `http://localhost:3000`, add the Northwind and Brightwater review tokens in the workspace switcher, and use the admin token for Overview, Monitor and Scoreboard. Both workspaces are isolated.
 
----
+## Verified page walkthrough
 
-## 0. First day at Northwind (40 s)
+1. **Overview** (`/`): Northwind has 162 imported artifacts. The dashboard loads with current decision and monitor summaries.
+2. **Start here** (`/onboarding`): the API returns the Northwind brief, 10 key decisions, 12 people, two stored brief sections, and three current at-risk items. Each displayed citation should open its source span.
+3. **Decisions & At-Risk** (`/decisions`): select **Move the shipment event bus to Ripplestream managed streaming**. The date filter is verified: `As of = 2026-07-01` shows **Holding**; clear the date and it shows **At Risk**, with `risk_since = 2026-07-15`.
+4. **Ask** (`/ask`), Northwind:
 
-On the **Overview** page, click **"New here? Start with the company brief"** (**/onboarding**).
+   - Ask: **Why did the ADR choose Ripplestream managed streaming for the shipment event bus?** The live answer cites ADR-009's roughly $120/day at 11M events/day and its under-$0.40-per-million assumption. The returned quotes opened the matching source spans.
+   - Ask: **What does Ripplestream cost per million events?** The live answer cites $0.36 in ADR-009 and a later signed renewal at $0.41 per million events. All three citations opened and matched their source text.
+   - Ask: **What is Northwind's parental leave policy in Japan?** Echo declines with “I don't have enough evidence to answer that.” No claims or citations are returned.
 
-> "Imagine it's your first day. Echo writes you a company brief from Northwind's own records, and every sentence is a verified claim with its source."
+5. **Ask**, Brightwater Clinics: ask **Which autoclave vendor did we choose, and why?** The live answer names Steamline, citing the 22-minute sterilisation cycle, 40 instrument trays per day, and a 48-hour repair guarantee. All three citations opened and matched.
+6. **Similar incidents** (`/analogies`): enter **Customers are seeing "ghost ETAs" after the 2026-09-02 release: the tracking page shows ETAs for deliveries that were already rescheduled.** Echo returns **Ghost ETAs after releases** with a `via: signature` bridge. Its returned citation opens to the ETA-103 source span.
+7. **Connections** (`/graph?id=<decision-id>`): from the Ripplestream decision click **Explore connections**. The centered graph API response contains 8 nodes (the decision, four assumptions and three cited documents) and 11 edges. The rendered graph interaction still needs browser verification.
+8. **Scoreboard** (`/scoreboard`): one stored dev run is available. It predates the Groq-only run and is historical; do not present it as a current Groq benchmark.
 
-Scroll through what Northwind does, the key decisions and *why*, who to ask about what, what's happening now, and the glossary. Open **Move the shipment event bus to Ripplestream** and click **Explore connections**. The graph shows the decision, its assumptions, who decided it, and the source documents. Click a node to see its record and quotes, and double-click to re-center.
+## Live Ask measurements
 
-## 0b. Overview (20 s)
+Measurements from the verified Groq run. `120b` is the main model; `20b` is the fast model. Calls marked declined are live model declines, not quota fallbacks. Times include the whole Ask request; token figures sum input and output usage recorded by Echo.
 
-Click **Overview** in the sidebar.
+| Input | Result | Model(s) | Time | Tokens (in / out) | Citation check |
+|---|---|---|---:|---:|---|
+| Why did the ADR choose Ripplestream managed streaming for the shipment event bus? | Cost and volume assumptions cited | `openai/gpt-oss-120b` + `openai/gpt-oss-20b` | 3.0 s | 1,612 / 960 | 3 spans opened and matched |
+| What does Ripplestream cost per million events? | $0.36 ADR price; $0.41 signed renewal | same | 20.9 s | 1,757 / 500 | 3 spans opened and matched |
+| What price per 1M events did Ripplestream charge? (`As of 2026-07-01`) | Declined; historical Ask query did not return the expected $0.36 | same | 18.6 s | 3,581 / 420 | No citations |
+| What is Northwind's parental leave policy in Japan? | Declined | same | 16.9 s | 3,152 / 73 | No citations |
+| Which autoclave vendor did we choose, and why? | Steamline; cycle capacity and repair terms | same | 21.9 s | 1,835 / 523 | 3 spans opened and matched |
+| What happened to the Pune read replica after it was approved? | Planned for mid-August | same | 14.2 s | 1,950 / 339 | 2 spans opened and matched |
+| Why was the shipment event bus partitioned by carrier, and did Daniel document that rationale before leaving? (`As of 2026-08-28`) | Daniel intended to write a note; the evidence does not show it was completed | same | 2.3 s | 1,975 / 566 | 2 spans opened and matched |
+| **What important rationale about Daniel holds the only rationale for per-carrier partitioning is only in historical evidence and should be captured? The bus was partitioned by carrier in Oct 2025 (ordering per carrier, partition limit 500). Only Daniel knows why; he leaves 2026-08-28.** (`As of 2026-08-28`, SCN-22) | Declined; see Known gaps | same | 16.3 s | 4,398 / 684 | No citations |
 
-> "This is Northwind's memory: 157 artifacts of chat, email, meetings, docs, tickets and MongoDB records. Echo turned them into decisions, assumptions, commitments and problems. Here are the decisions that are At Risk right now, the latest forgotten fixes, and our score against a plain RAG baseline."
+For the SCN-10 analogy request, Echo matched **Ghost ETAs after releases** with score `0.7768`; signature bridge and ETA-103 source citation were returned. The three model calls used 2,964 tokens total and took about 13.4 seconds.
 
-## 1. "Why did we decide X?" → cited answer (45 s)
+## Known gaps / next steps
 
-Open **Ask** and type:
-
-> **Why did we move the shipment event bus to Ripplestream?**
-
-Leave *As of* empty. Echo answers in atomic claims. Each claim carries citations showing the source type, date, author and the exact quote (ADR-009, 2026-02-10: cheapest managed option at $0.36 per 1M events). Click a citation to open the source with the quote highlighted.
-
-## 2. A decision turns At Risk, and the evidence that broke it (60 s)
-
-Open **Decisions & At-Risk** and select **Move the shipment event bus to Ripplestream managed streaming** (it opens selected, or click it on the Overview page).
-
-- **Why:** the decision, who made it and when (2026-02-10).
-- **Assumptions:** the cost assumption ("stays under $0.40 per 1M events") and its status.
-- **Evidence that broke it:** the 2026-07-15 Ripplestream pricing email ($0.52 per 1M events), as a citation.
-- **Timeline:** decided → assumption challenged/broken on 2026-07-15.
-
-Now set **As of = 2026-07-01** and click **Apply**. The decision is **Holding**, because nothing had broken yet. Set **2026-07-20** and it is **At Risk**.
-
-> "Echo remembers *why* we decided, and tells us the day the reason stopped being true. Renewal is 2026-10-01, so there is still time to re-evaluate."
-
-The same alert appears on **Monitor** as "Decision At Risk", with a link back to this view.
-
-## 3. A forgotten fix across teams with different jargon (60 s)
-
-Open **Similar incidents** and paste:
-
-> **Customers are seeing "ghost ETAs" after the 2026-09-02 release: the tracking page shows ETAs for deliveries that were already rescheduled.**
-
-Echo links it to the earlier **"Ghost ETAs after releases"** problem. The *Jargon bridge* row shows how the new wording ("inconsistent data display / tracking service") maps to the same normalized failure ("stale data / cache") as the old record. The documented old fix was **putting the release version into the ETA cache key**, with citations.
-
-Backup example with stronger jargon contrast: *"Carrier sync workers are running out of heap memory when a large carrier sends its daily batch."* Echo matches it to "Carrier sync workers OOMKilled for the two largest carriers" (bridge: "heap memory exhaustion" ↔ "OOMKilled").
-
-> "Different team, different words, same problem. And the fix was already written down."
-
-## 4. Earlier as_of → a different answer (40 s)
-
-Back on **Ask**, set **As of = 2026-07-01** and ask:
-
-> **What price per 1M events did Ripplestream charge?**
-
-Echo answers **$0.36 per 1M events**, citing ADR-009 (2026-02-10), because that was all it knew on July 1. Now clear *As of* and ask:
-
-> **What does Ripplestream cost per million events?**
-
-Echo answers **$0.52 per 1M events**, citing the newer list-price evidence. (Use these exact two wordings. Both are cached. With the identical wording, the 2026-07-01 run declines because its only claim fails verification, which is honest but less visual.) For a same-question comparison, use the **As of** picker on **Decisions** (step 2): Ripplestream is Holding on 2026-07-01 and At Risk after 2026-07-15.
-
-## 5. A question with no evidence → Echo declines (20 s)
-
-> **What is Northwind's parental leave policy in Japan?**
-
-Echo shows **"Echo declines to answer"**. No claim survives verification, and an answer that only says "the evidence doesn't say" is not presented as an answer.
-
-## 5b. Any company, same format (30 s)
-
-In the top bar, switch to **Brightwater Clinics**. That is a second, fictional company (dental clinics in Porto, 9 artifacts: Slack, email, docs, a meeting and tickets), imported with the same command and no code changes. The Overview, Start here and Decisions pages now show only Brightwater's records. Ask *"Which autoclave vendor did we choose, and why?"* and the citations come only from Brightwater's sources. Switch back to Northwind: none of Brightwater's evidence appears there.
-
-> "Echo isn't tuned to one dataset. Point it at any export in this format and each workspace stays isolated."
-
-## 6. The Scoreboard (45 s): be honest
-
-Open **Scoreboard** (the admin token is required). The stored dev run compares Echo with a vector-only RAG baseline, scored against a hidden answer key that only the eval module reads.
-
-- **Decoys (negative controls): Echo's false-alert rate is 0%, the baseline's is 100%.** Echo stayed silent on "duplicate billing webhooks" and "web-app memory leak", where a naive matcher raised false alarms.
-- **Past-fix recall: the baseline wins (50% vs 0%) in this run.** Echo's evidence gate (0.74) rejected every candidate when given the raw Slack/ticket text. Say it plainly: Echo is tuned to say nothing rather than guess. In step 3 the same engine found the right fix for natural problem descriptions.
-- At Risk scenarios were not scored in this run (see FINAL_NOTES). Show them live instead: step 2's Ripplestream case is exactly scenario SCN-01 (flagged At Risk on 2026-07-15).
-
-See [FINAL_NOTES.md](FINAL_NOTES.md#eval-results).
+- The Ask **As of** price question declined, although the decision page correctly changes from Holding on July 1 to At Risk from July 15. Use the decision date filter to demonstrate the verified historical change; do not promise a historical Ask price answer.
+- The Pune Ask result only reports the planned mid-August launch. It did not surface the later pause discussed on August 19.
+- The natural SCN-22 paraphrase verifies that Daniel planned to document the reason and that no completed note appears in the cited evidence. It does not state the original rationale or raise a dedicated knowledge-at-risk alert. The exact SCN-22 benchmark wording declined.
+- The SCN-10 analogy result's `past_fix` says to add the release version to the ETA cache key, but its returned citation is the ETA-103 issue span rather than the separate resolution-comment span. That comment exists in `tickets/github_issues.json` and should be included in analogy citations before presenting the fix as fully source-verified.
+- A per-minute Groq 429 interrupted the optional dev benchmark. The stored scoreboard report predates this Groq run; label it historical. Rerun `demo.ps1 -RunEval` after rate limits reset if a fresh benchmark is needed.
+- The in-app browser was unavailable during this verification. HTTP checks returned 200 for all app pages, and citation endpoints opened the expected spans, but a rendered UI tour, clicking citations in the browser, and checking the browser console remain manual.
+- During rate limiting, Ask returns the top relevant source citations with **AI answers paused: showing most relevant sources**. No keys are rotated or providers silently changed.

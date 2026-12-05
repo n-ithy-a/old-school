@@ -1,13 +1,13 @@
-# Echo demo: start everything, load Northwind, and run the pipeline from the LLM cache (no API calls on re-runs).
-# Usage: powershell -ExecutionPolicy Bypass -File .\demo.ps1 [-SkipEval]
-param([switch]$SkipEval)
+# Echo demo: start everything, load Northwind and resume only missing extraction work.
+# Usage: powershell -ExecutionPolicy Bypass -File .\demo.ps1 [-RunEval]
+param([switch]$RunEval)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 function Step($text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
 function Run([string]$cmd) { Write-Host "  $cmd" -ForegroundColor DarkGray; Invoke-Expression $cmd; if ($LASTEXITCODE -ne 0) { throw "Failed: $cmd" } }
 $db = if ($env:ECHO_DB_NAME) { $env:ECHO_DB_NAME } else { "echo_final" }
 
-if (-not (Test-Path .env)) { throw "Copy .env.example to .env and set GEMINI_API_KEY and ECHO_REVIEW_TOKENS first." }
+if (-not (Test-Path .env)) { throw "Copy .env.example to .env and set GROQ_API_KEY and ECHO_REVIEW_TOKENS first." }
 if (-not (Test-Path dataset/artifacts/_manifest.jsonl)) { throw "dataset/ is missing (artifacts/, seeds/, answer_key/)." }
 
 Step "Starting PostgreSQL and MongoDB"
@@ -45,12 +45,12 @@ Get-ChildItem dataset/seeds/mongo -Filter *.json | Where-Object { $_.Name -ne "R
 Step "Extraction (resumable; answered from the LLM cache)"
 Run "docker compose exec -T backend python -m app.ingest extract --workspace $ws"
 
-Step "Premise monitor"
-Run "docker compose exec -T backend python -m app.ingest monitor --workspace $ws"
+Step "Premise monitor (bounded pass; full scan is persisted)"
+Run "docker compose exec -T backend python -m app.ingest monitor --workspace $ws --max-batches 5"
 
-if (-not $SkipEval) {
+if ($RunEval) {
   Step "Benchmark: dev split, Echo vs plain RAG"
-  Run "docker compose exec -T backend python -m app.eval run --dataset /dataset --workspace $ws --split dev --allow-model-calls gemini --label Northwind --group platform --group product-eng --group cs-team --group leads --group proj-kestrel --group incidents --group random --group announcements"
+  Run "docker compose exec -T backend python -m app.eval run --dataset /dataset --workspace $ws --split dev --allow-model-calls groq --label Northwind --group platform --group product-eng --group cs-team --group leads --group proj-kestrel --group incidents --group random --group announcements"
 }
 
 Step "Ready"

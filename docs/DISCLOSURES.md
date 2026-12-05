@@ -1,23 +1,19 @@
 # Disclosures
 
-The foundation uses Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, psycopg, Uvicorn, pytest, httpx, PostgreSQL 16 with pgvector, MongoDB 7, Next.js 15, React 19, TypeScript, PostCSS, Node.js 22, Docker Compose, and GitHub Actions.
+Echo is built with Python 3.12, FastAPI, Pydantic Settings, SQLAlchemy, Alembic, psycopg, Uvicorn, pytest, httpx, PostgreSQL 16 with pgvector, MongoDB 7, Next.js 15, React 19, TypeScript, Node.js 22, Docker Compose, and GitHub Actions.
 
-## Phase 1 additions
+Evidence ingestion uses pgvector-python, python-docx, pypdf, and the Python standard library for email, JSON, CSV and text. FastEmbed runs `BAAI/bge-small-en-v1.5` locally through ONNX Runtime. Model weights may download on first use.
 
-Evidence ingestion uses pgvector-python, python-docx (with lxml), pypdf, and Python's standard library for parsing email, JSON, CSV, and text. FastEmbed runs the BAAI/bge-small-en-v1.5 model locally through ONNX Runtime. Model weights can be downloaded on first use.
+## Live model provider
 
-## Model provider
+Groq is the configured live provider. Echo sends the source excerpts needed for extraction, answering, premise checks, evaluation, and analogy suggestions to the selected Groq model. Ask drafts atomic claims and independently checks each claim against its exact cited quote before showing it. API credentials are read from environment variables and are not logged.
 
-Phase 5 adds the `jinaai/jina-reranker-v1-tiny-en` model through FastEmbed and optionally uses the GitHub REST API for issue comments and reaction reads.
+The current defaults are `openai/gpt-oss-120b` for extraction, drafting and judging, and `openai/gpt-oss-20b` for query rewrite and claim verification. `LLM_PROVIDER=groq` is the default. Older Gemini and xAI client code remains selectable only by explicitly setting the provider; the supplied Compose configurations pass Groq settings and do not silently switch providers.
 
-The backend calls the xAI Responses API for structured extraction and record matching. It defaults to `grok-4.3` and sends source excerpts to xAI during model calls. Requests set `store` to `false`. The frontend shell and health endpoint require no model calls. API credentials are read from the environment.
+Successful model responses are stored in the local disk cache at `backend/.cache/llm`, keyed by provider, answering model, workspace-scoped prompt, and schema. Declines are not cached. The cache contains content derived from evidence and is gitignored. The EC2 package carries this directory separately from the PostgreSQL SQL dump so the pair can replay the demo offline.
 
-## Phase 7 additions
+## Other external services
 
-PyMongo reads approved MongoDB collections and change streams. PyYAML parses field mappings. The default mapping proposal uses locally sampled field names and types. The optional Grok proposal sends the schema summary to xAI without MongoDB document values.
+PyMongo reads administrator-approved MongoDB collections and change streams. PyYAML parses field mappings. The optional Groq schema proposal sends collection names, field names, and types, but not MongoDB document values. GitHub integration uses the GitHub REST API for issue comments and reactions when configured; the worker stays idle without its token and repository mapping.
 
-## Final: Google Gemini provider
-
-The backend can call the Google Gemini API (`generateContent` with a JSON response schema) instead of xAI. `LLM_PROVIDER` selects `gemini` or `xai`; when unset, xAI is used if `XAI_API_KEY` is present, otherwise Gemini. The default Gemini model for extraction, drafting, judging and analogies is `gemini-3.5-flash-lite`. Model calls send source excerpts to the selected provider. Gemini free-tier requests are paced per model and 429 responses are retried after the delay the API requests.
-
-Every model response is cached on disk (`backend/.cache/llm`, keyed by a SHA-256 of provider, model, system prompt, prompt and schema), so re-runs and the live demo make no API calls. The cache holds model outputs derived from workspace evidence and is excluded from git. API keys are read only from the environment and never logged.
+The frontend shell and health endpoints do not require model calls. API keys, workspace review tokens, and webhook secrets must remain in `.env`; that file and generated datasets, caches, database dumps, and deployment archives are not committed.

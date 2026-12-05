@@ -18,13 +18,13 @@ flowchart LR
   G --> AN
   PM & A & AN --> UI[Next.js UI<br/>Dashboard, Decisions, Ask, Scoreboard]
   KG --> EV[Eval harness<br/>Echo vs RAG baseline] --> UI
-  LLM[[Gemini or xAI<br/>disk-cached]] -.-> E & PM & A & AN & EV
+  LLM[[Groq<br/>disk-cached]] -.-> E & PM & A & AN & EV
 ```
 
 ### Quick start (3 commands)
 
 ```powershell
-copy .env.example .env      # set GEMINI_API_KEY and ECHO_REVIEW_TOKENS
+copy .env.example .env      # set GROQ_API_KEY and ECHO_REVIEW_TOKENS
 # put the Northwind dataset in .\dataset (artifacts/, seeds/, answer_key/)
 powershell -ExecutionPolicy Bypass -File .\demo.ps1     # or: make demo
 ```
@@ -36,9 +36,9 @@ Open http://localhost:3000 and paste a token key from `ECHO_REVIEW_TOKENS`. Re-r
 - Access uses workspace review tokens (`ECHO_REVIEW_TOKENS`), not a full login.
 - Only evidence Echo has scanned or synced is known. Nothing is fetched live at question time.
 - Comments Echo posts on external GitHub issues are copies. Later edits there do not flow back.
-- On the Gemini free tier, each model has a small daily quota. Echo falls back across models and caches every response. A cold first run of the full dataset can still need more than one day's quota.
+- Groq daily limits pause model work. Ask shows relevant cited sources while live answers are paused; jobs can be resumed later. Echo never rotates keys or silently switches providers.
 
-See [docs/FINAL_NOTES.md](docs/FINAL_NOTES.md) for decisions and cut scope, and [docs/DEMO.md](docs/DEMO.md) for the 5-minute demo script.
+See [docs/FINAL_NOTES.md](docs/FINAL_NOTES.md) for current status, [docs/DEMO.md](docs/DEMO.md) for the verified demo, and [docs/DEPLOY.md](docs/DEPLOY.md) for EC2 deployment.
 
 ---
 
@@ -87,7 +87,9 @@ See [the dataset and workspace contract](docs/DATASET_CONTRACT.md) for import be
 
 ## Extract and review records
 
-Create an xAI API key in the [xAI console](https://console.x.ai/) and set `XAI_API_KEY` in the repository's `.env`. Echo defaults to `grok-4.3` for extraction, record matching, Ask, premise checks, and analogies. You can override the models with `XAI_EXTRACTION_MODEL`, `XAI_JUDGE_MODEL`, and `XAI_ANALOGY_MODEL`. Echo sends source text to the xAI API during model calls.
+Set `GROQ_API_KEY` in `.env`. Echo uses `openai/gpt-oss-120b` for extraction, drafting and judging, and `openai/gpt-oss-20b` for query rewrite and claim verification. Both can be changed with `GROQ_MODEL_MAIN` and `GROQ_MODEL_FAST`. Groq receives the source excerpts used for each model request. Check the configured key and models with `python -m app.llm.check` from `backend`.
+
+To change the key, edit `GROQ_API_KEY` in `.env` and recreate only the backend: `docker compose up -d --force-recreate backend`. This reloads the key without rebuilding the image or changing database volumes. Verify it with `docker compose exec -T backend python -m app.llm.check`. For EC2, use the same command with `-f docker-compose.prod.yml` as shown in [the deployment guide](docs/DEPLOY.md).
 
 If you already ran Echo with Docker, rebuild the backend after changing providers:
 
@@ -116,7 +118,7 @@ Restart the API after editing tokens. Open [Evidence review](http://localhost:30
 
 Once your workspace has imported evidence, open [Ask Echo](http://localhost:3000/ask) and enter the same review token. Ask a question, then ask a follow-up in the same conversation. Hover over a citation to read the quote or select it to see the quote highlighted in the source span. The **As of** field limits evidence to the end of the selected UTC day. Undated spans are unavailable for historical questions.
 
-Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Grok drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified.
+Ask combines text matches, local vector matches when the workspace has embeddings, and one hop of related graph evidence. You can use Ask without graph extraction, and imports made with `--no-embeddings` can still match by text. Groq drafts individual claims, then a separate model call checks those claims against their exact quotes. Echo omits unsupported claims and abstains when none can be verified. If Groq is unavailable, Ask returns the five most relevant citations.
 
 ## Test the Premise Monitor
 
@@ -148,7 +150,7 @@ docker compose exec -T backend python -m app.ingest extract --workspace WORKSPAC
 
 Use the returned workspace ID and add a review token for it as described above. Paste the contents of `demo/analogy/new-report.txt` into the form. Try a different problem, such as an emailed PDF opening blank, to exercise abstention. FastEmbed downloads the local embedding and reranking models on first use.
 
-Analogy explanations use `grok-4.3` by default. Set `XAI_ANALOGY_MODEL` to choose a different model for this workflow. Echo independently checks the explanation against its cited spans before showing it.
+Analogy explanations use `GROQ_MODEL_MAIN` by default. Echo independently checks the explanation against its cited spans before showing it.
 
 ## Enable optional GitHub delivery
 
@@ -172,18 +174,18 @@ The receiver queues signed issue openings. The worker sends one comment when a v
 
 Use a benchmark workspace with embedded evidence, extracted records, and a completed monitor scan. Prepare a representative snapshot for each split. Import only the evidence under `artifacts/`. The benchmark root contains `answer_key/scenarios.json`, `answer_key/revealed_in.json`, and optional target titles under `world/`.
 
-From `backend`, apply the migration and generate test question drafts. The explicit `--allow-model-calls xai` option permits sending benchmark questions and relevant evidence excerpts to xAI for that invocation.
+From `backend`, apply the migration and generate test question drafts. The explicit `--allow-model-calls groq` option permits sending benchmark questions and relevant evidence excerpts to Groq for that invocation.
 
 ```powershell
 python -m alembic upgrade head
-python -m app.eval questions --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls xai
+python -m app.eval questions --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls groq
 ```
 
 Review `backend/eval/questions.json` and set `"reviewed": true` on the drafts to include. To add an unanswerable control, add a question with `"split": "test"`, `"abstain": true`, and `"reviewed": true`. Generate a separate file if you also want development questions.
 
 ```powershell
-python -m app.eval run --dataset ../dataset --workspace DEV_WORKSPACE_ID --split dev --allow-model-calls xai
-python -m app.eval run --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls xai
+python -m app.eval run --dataset ../dataset --workspace DEV_WORKSPACE_ID --split dev --allow-model-calls groq
+python -m app.eval run --dataset ../dataset --workspace TEST_WORKSPACE_ID --split test --questions eval/questions.json --allow-model-calls groq
 ```
 
 Choose the workspace's `analogy_threshold` using the development split and freeze it for the test run. Open [Scoreboard](http://localhost:3000/scoreboard), enter the workspace admin token, and select the split for raw counts and percentages.
@@ -205,7 +207,7 @@ Set `ECHO_MONGO_URIS` in `.env`, keyed by the workspace ID. Use MongoDB credenti
 ECHO_MONGO_URIS='{"WORKSPACE_ID":"mongodb://mongo:27017/?replicaSet=rs0"}'
 ```
 
-Recreate the backend so it reads the setting. Open [Sources](http://localhost:3000/sources) with a workspace admin token. Sample `echo_demo.incidents`, edit the YAML, set `acl: {visibility: internal}` for this synthetic collection, and approve. Fields mapped to the body become the cited source text. The optional Grok proposal sends field names and types to xAI.
+Recreate the backend so it reads the setting. Open [Sources](http://localhost:3000/sources) with a workspace admin token. Sample `echo_demo.incidents`, edit the YAML, set `acl: {visibility: internal}` for this synthetic collection, and approve. Fields mapped to the body become the cited source text. The optional Groq proposal sends the schema summary but not MongoDB document values.
 
 ```powershell
 docker compose up -d --build backend frontend
