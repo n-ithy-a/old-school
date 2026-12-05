@@ -1,0 +1,32 @@
+[
+  {
+    "id": "UA1",
+    "name": "noor",
+    "real_name": "Noor Haddad",
+    "profile": {
+      "real_name": "Noor Haddad",
+      "email": "noor.haddad@lumengrid.example",
+      "title": "Field Operations Lead"
+    }
+  },
+  {
+    "id": "UA2",
+    "name": "ike",
+    "real_name": "Ike Okafor",
+    "profile": {
+      "real_name": "Ike Okafor",
+      "email": "ike.okafor@lumengrid.example",
+      "title": "Billing Engineer"
+    }
+  },
+  {
+    "id": "UA3",
+    "name": "mara",
+    "real_name": "Mara Silva",
+    "profile": {
+      "real_name": "Mara Silva",
+      "email": "mara.silva@lumengrid.example",
+      "title": "Finance Director"
+    }
+  }
+]

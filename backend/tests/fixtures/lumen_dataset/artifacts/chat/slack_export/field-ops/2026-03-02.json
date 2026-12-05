@@ -1,0 +1,22 @@
+[
+  {
+    "type": "message",
+    "user": "UA1",
+    "ts": "1772445600.000100",
+    "text": "Substation North-7 tripped twice overnight. Crew found a corroded breaker contact."
+  },
+  {
+    "type": "message",
+    "user": "UA2",
+    "ts": "1772446200.000200",
+    "thread_ts": "1772445600.000100",
+    "text": "Do we replace the breaker or clean the contact for now?"
+  },
+  {
+    "type": "message",
+    "user": "UA1",
+    "ts": "1772447400.000300",
+    "thread_ts": "1772445600.000100",
+    "text": "Decision: replace the breaker on Thursday. Cleaning only buys a week."
+  }
+]

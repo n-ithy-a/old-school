@@ -1,0 +1,6 @@
+{
+  "load": "mongoimport --db <db> --collection <name> --jsonArray --file <file>",
+  "collections": [
+    "grid.substations"
+  ]
+}

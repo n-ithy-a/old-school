@@ -1,0 +1,20 @@
+[
+  {
+    "id": "CF1",
+    "name": "field-ops",
+    "is_private": false,
+    "members": [
+      "UA1",
+      "UA2"
+    ]
+  },
+  {
+    "id": "CB1",
+    "name": "billing-squad",
+    "is_private": false,
+    "members": [
+      "UA2",
+      "UA3"
+    ]
+  }
+]

@@ -1,0 +1,4 @@
+employee_id,name,email,title,level,team,manager_email,location,effective_from,effective_to,hire_date,exit_date
+LG-1,Mara Silva,mara.silva@lumengrid.example,Finance Director,Director,Finance,,Porto,2024-01-01,,2024-01-01,
+LG-2,Noor Haddad,noor.haddad@lumengrid.example,Field Operations Lead,Lead,Field Ops,mara.silva@lumengrid.example,Porto,2024-02-01,,2024-02-01,
+LG-3,Ike Okafor,ike.okafor@lumengrid.example,Billing Engineer,Senior,Billing,mara.silva@lumengrid.example,Lagos,2025-05-01,,2025-05-01,

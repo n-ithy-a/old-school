@@ -1,0 +1,15 @@
+[
+  {
+    "type": "message",
+    "user": "UA2",
+    "ts": "1772532000.000100",
+    "text": "Tariff file import failed again because the time-of-use bands changed format."
+  },
+  {
+    "type": "message",
+    "user": "UA3",
+    "ts": "1772532600.000200",
+    "thread_ts": "1772532000.000100",
+    "text": "Hold March invoices until the import is fixed. I will tell the regulator liaison."
+  }
+]

@@ -1,0 +1,17 @@
+[
+  {
+    "_id": "SUB-7",
+    "name": "North-7",
+    "capacityMw": 40,
+    "lastInspection": {
+      "$date": "2026-02-20T00:00:00Z"
+    },
+    "notes": "Breaker contacts showed corrosion at the February inspection."
+  },
+  {
+    "_id": "SUB-9",
+    "name": "Harbor-9",
+    "capacityMw": 55,
+    "notes": "Not listed in the manifest."
+  }
+]
