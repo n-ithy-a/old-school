@@ -16,6 +16,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api import github_issues as github_issues_api
 from app.api import github_webhook
 from app.api.extraction import Viewer, viewer
 from app.config import Settings, get_settings
@@ -323,6 +324,7 @@ def webhook(sessions, monkeypatch):
         with sessions() as session:
             yield session
 
+    github_issues_api._REPO_CHECK.clear()
     monkeypatch.setattr(github_webhook, "github_client", lambda _: github.client())
     monkeypatch.setattr(github_webhook, "_follow_up", lambda ws, repo: followed.append(ws))
     monkeypatch.setattr("app.jobs.github_sync.sync_workspace", lambda ws, **_: followed.append(f"sync:{ws}"))
@@ -396,6 +398,7 @@ def test_token_never_appears_in_responses_or_logs(webhook, caplog):
         assert TOKEN not in response.text
     assert TOKEN not in caplog.text and "sync:nw" in followed
     github.handler = lambda request: httpx.Response(401, json={"message": "Bad credentials"})
+    github_issues_api._REPO_CHECK.clear()  # the card's repository check is cached for a minute
     assert api.get("/github/status").json()["connection"] == "token rejected"
     assert TOKEN not in caplog.text
 
@@ -448,3 +451,42 @@ def test_follow_up_repairs_only_invalidated_artifacts(sessions, monkeypatch):
     monkeypatch.setattr("app.engines.premise_monitor.monitor", lambda *args, **kwargs: None)
     result = process_pending(sessions, "nw", REPO, client=None)
     assert calls == [[invalidated]] and result["queued"] == 1
+
+
+def test_activity_feed_shows_webhook_changes_and_their_follow_up(webhook, sessions, monkeypatch):
+    from app.jobs.github_sync import process_pending
+    from app.llm.client import LLMProviderError
+
+    api, github, _ = webhook
+    app.dependency_overrides[viewer] = lambda: Viewer(workspace_id="nw", admin=True, groups={f"github:{REPO}"})
+    github.comments[2].append({"body": "Confirmed in prod.", "user": {"login": "lee"}, "created_at": github.tick()})
+    comment = {**event(github, 2, "created"), "comment": github.comments[2][-1]}
+    assert api.post("/webhooks/github", **signed(comment, "issue_comment", "d-feed")).json()["status"] == "updated"
+    feed = api.get("/github/status").json()["activity"]
+    assert feed[0]["change"] == "Comment added" and feed[0]["status"] == "queued" and feed[0]["via"] == "webhook"
+    assert feed[0]["key"] == "ETA-104" and "artifact_id" not in feed[0]
+
+    def throttled(*args, **kwargs):
+        raise LLMProviderError(429, throttled=True)
+
+    monkeypatch.setattr("app.extract.extractor.run_workspace", throttled)
+    assert process_pending(sessions, "nw", REPO, client=None)["paused"] == "model rate limit, retrying shortly"
+    feed = api.get("/github/status").json()["activity"]
+    assert feed[0]["status"] == "paused" and "rate limit" in feed[0]["paused_reason"]
+
+    monkeypatch.setattr("app.extract.extractor.run_workspace", lambda *args, **kwargs: {})
+    monkeypatch.setattr("app.engines.premise_monitor.monitor",
+                        lambda *args, **kwargs: {"checks_added": 2, "active_alerts": 1})
+    process_pending(sessions, "nw", REPO, client=None)
+    feed = api.get("/github/status").json()["activity"]
+    assert feed[0]["status"] == "checked" and feed[0]["checks_added"] == 2 and feed[0]["paused_reason"] is None
+
+
+def test_activity_feed_respects_issue_permissions(webhook):
+    api, github, _ = webhook  # the fixture repo is private: its issues need the github:<repo> group
+    github.issues[2]["body"] += " Edited."
+    assert api.post("/webhooks/github", **signed(event(github, 2), delivery="d-acl")).json()["status"] == "updated"
+    app.dependency_overrides[viewer] = lambda: Viewer(workspace_id="nw", groups=set())
+    assert api.get("/github/status").json()["activity"] == []
+    app.dependency_overrides[viewer] = lambda: Viewer(workspace_id="nw", groups={f"github:{REPO}"})
+    assert api.get("/github/status").json()["activity"][0]["change"] == "Issue edited"

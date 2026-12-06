@@ -53,27 +53,46 @@ def process_pending(session_factory, workspace_id: str, repo: str, client, embed
     if not targets:
         _store_pending(session_factory, workspace_id, repo, [])
         return result
-    done: list[str] = []
+    done: dict[str, dict] = {}
     try:
         result["extraction"] = run_workspace(session_factory, workspace_id, client, embedder, selectors=targets)
         for artifact_id in pending:
-            monitor(session_factory, workspace_id, client, artifact=artifact_id, max_calls=10)
-            done.append(artifact_id)
+            done[artifact_id] = monitor(session_factory, workspace_id, client, artifact=artifact_id, max_calls=10) or {}
             result["monitored"] += 1
     except LLMProviderError as error:
         result["paused"] = "daily model limit reached" if getattr(error, "daily", False) else \
-            "model key rejected" if error.invalid_api_key else f"model error {error.status_code}"
+            "model key rejected" if error.invalid_api_key else \
+            "model rate limit, retrying shortly" if error.status_code == 429 else f"model error {error.status_code}"
         log.warning("GitHub follow-up paused: %s", result["paused"])
-    _store_pending(session_factory, workspace_id, repo, [key for key in pending if key not in done])
+    _store_pending(session_factory, workspace_id, repo, [key for key in pending if key not in done],
+                   checked=done, paused=result["paused"])
     return result
 
 
-def _store_pending(session_factory, workspace_id: str, repo: str, pending: list[str]) -> None:
+def _store_pending(session_factory, workspace_id: str, repo: str, pending: list[str], *,
+                   checked: dict[str, dict] | None = None, paused: str | None = None) -> None:
     with session_factory() as session, session.begin():
         source = _source(session, workspace_id, repo)
         if source is not None:
-            source.config = {**(source.config or {}), "pending": pending}
+            config = {**(source.config or {}), "pending": pending}
+            config["activity"] = [_settle(entry, checked or {}, set(pending), paused)
+                                  for entry in config.get("activity", [])]
+            source.config = config
             flag_modified(source, "config")
+
+
+def _settle(entry: dict, checked: dict[str, dict], waiting: set[str], paused: str | None) -> dict:
+    """Move a feed entry from queued/paused to checked once its artifact was extracted and monitored."""
+    if entry.get("status") not in {"queued", "paused"}:
+        return entry
+    artifact_id = entry.get("artifact_id")
+    if artifact_id in checked:
+        stats = checked[artifact_id]
+        return {**entry, "status": "checked", "checks_added": int(stats.get("checks_added", 0)),
+                "active_alerts": int(stats.get("active_alerts", 0)), "paused_reason": None}
+    if paused and artifact_id in waiting:
+        return {**entry, "status": "paused", "paused_reason": paused}
+    return entry
 
 
 def sync_workspace(workspace_id: str, *, full: bool = False, follow_up: bool = True, session_factory=SessionLocal,

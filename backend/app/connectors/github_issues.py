@@ -28,6 +28,7 @@ from app.ingest.service import ImportStats, WorkspaceEvidence, stable_id
 API = "https://api.github.com"
 HEADER = re.compile(r"\A<!-- echo:([^>]*?) -->\r?\n?")
 MAX_DELIVERIES = 300
+MAX_ACTIVITY = 30
 
 
 def header(**fields: Any) -> str:
@@ -270,6 +271,18 @@ class GitHubEvidence:
         source.config = {**(source.config or {}), "pending": pending}
         flag_modified(source, "config")
 
+    def record(self, issue: dict, change: str, outcome: str, artifact_id: str | None, *, via: str) -> None:
+        """Append one entry to the source's recent-activity feed (newest last, capped)."""
+        source = self.source()
+        status = "queued" if outcome in {"created", "updated"} else "removed" if outcome == "removed" else "stored"
+        meta, _ = split_header(issue.get("body"))
+        entry = {"at": datetime.now(timezone.utc).isoformat(), "number": issue.get("number"),
+                 "key": meta.get("key") or f"#{issue.get('number')}", "title": (issue.get("title") or "")[:160],
+                 "change": change, "outcome": outcome, "status": status, "via": via, "artifact_id": artifact_id}
+        feed = list((source.config or {}).get("activity", []))
+        source.config = {**(source.config or {}), "activity": (feed + [entry])[-MAX_ACTIVITY:]}
+        flag_modified(source, "config")
+
     def seen_delivery(self, delivery: str) -> bool:
         """Record a webhook delivery ID; True when it was already processed."""
         source = self.source()
@@ -297,6 +310,8 @@ def sync(session: Session, workspace_id: str, repo: str, client: GitHubClient, *
         setattr(result, outcome, getattr(result, outcome) + 1)
         if outcome in {"created", "updated"}:
             result.changed.append(artifact_id)
+            github.record(issue, "New issue" if outcome == "created" else "Changed on GitHub", outcome, artifact_id,
+                          via="sync")
         latest = max(filter(None, [latest, issue.get("updated_at")]), default=latest)
     github.queue(result.changed)
     imported = sum(1 for row in github.evidence.list_artifacts()

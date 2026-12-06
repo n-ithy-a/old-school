@@ -61,6 +61,13 @@ def _handle(session: Session, settings: Settings, event: str, body: dict, delive
 
 ISSUE_ACTIONS = {"opened", "edited", "closed", "reopened", "deleted", "transferred", "labeled", "unlabeled"}
 COMMENT_ACTIONS = {"created", "edited", "deleted"}
+CHANGES = {
+    ("issues", "opened"): "Issue opened", ("issues", "edited"): "Issue edited", ("issues", "closed"): "Issue closed",
+    ("issues", "reopened"): "Issue reopened", ("issues", "deleted"): "Issue deleted",
+    ("issues", "transferred"): "Issue transferred", ("issues", "labeled"): "Label added",
+    ("issues", "unlabeled"): "Label removed", ("issue_comment", "created"): "Comment added",
+    ("issue_comment", "edited"): "Comment edited", ("issue_comment", "deleted"): "Comment deleted",
+}
 
 
 def _ingest(session: Session, settings: Settings, event: str, body: dict, delivery: str,
@@ -104,14 +111,17 @@ def _ingest(session: Session, settings: Settings, event: str, body: dict, delive
         removed = fresh is None
     outcome = "ignored"
     for github in followers:
+        change = CHANGES.get((event, action), action)
         if removed:
             outcome = "removed" if github.remove(issue) else "ignored"
             if outcome == "removed":  # invalidated records elsewhere are re-extracted as repairs
+                github.record(issue, change, outcome, None, via="webhook")
                 background.add_task(_follow_up, github.workspace_id, settings.github_repo)
             continue
         repo_private = (body.get("repository") or {}).get("private")  # issues have no private flag of their own
         private = bool(repo_private if repo_private is not None else (github.source().config or {}).get("private", False))
         outcome, artifact_id = github.upsert(fresh, comments, private=private)
+        github.record(fresh, change, outcome, artifact_id, via="webhook")
         if outcome in {"created", "updated"}:
             github.queue([artifact_id])
             background.add_task(_follow_up, github.workspace_id, settings.github_repo)
