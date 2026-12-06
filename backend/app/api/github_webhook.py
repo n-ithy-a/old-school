@@ -5,6 +5,7 @@ import re
 from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -43,7 +44,14 @@ async def github_webhook(request: Request, session: Annotated[Session, Depends(g
         body = json.loads(raw)
     except ValueError as error:
         raise HTTPException(422, "Invalid issue event") from error
-    evidence = _ingest(session, settings, event, body, request.headers.get("X-GitHub-Delivery", ""), background)
+    # GitHub reads and database writes are blocking: run them in a worker thread so the event loop keeps serving.
+    return await run_in_threadpool(_handle, session, settings, event, body,
+                                   request.headers.get("X-GitHub-Delivery", ""), background)
+
+
+def _handle(session: Session, settings: Settings, event: str, body: dict, delivery: str,
+            background: BackgroundTasks) -> dict:
+    evidence = _ingest(session, settings, event, body, delivery, background)
     if event != "issues" or body.get("action") != "opened":
         return {"status": evidence or "ignored"}
     analogy = _queue_analogy(session, settings, body)
@@ -101,9 +109,10 @@ def _ingest(session: Session, settings: Settings, event: str, body: dict, delive
             if outcome == "removed":  # invalidated records elsewhere are re-extracted as repairs
                 background.add_task(_follow_up, github.workspace_id, settings.github_repo)
             continue
-        private = bool((github.source().config or {}).get("private", issue.get("private", False)))
+        repo_private = (body.get("repository") or {}).get("private")  # issues have no private flag of their own
+        private = bool(repo_private if repo_private is not None else (github.source().config or {}).get("private", False))
         outcome, artifact_id = github.upsert(fresh, comments, private=private)
-        if outcome != "unchanged":
+        if outcome in {"created", "updated"}:
             github.queue([artifact_id])
             background.add_task(_follow_up, github.workspace_id, settings.github_repo)
     session.commit()
@@ -113,7 +122,8 @@ def _ingest(session: Session, settings: Settings, event: str, body: dict, delive
 def github_client(settings: Settings):
     from app.connectors.github_issues import GitHubClient
 
-    return GitHubClient(settings.github_token)
+    # A webhook must answer GitHub within ~10 s: never wait out a rate limit here; the periodic sync catches up.
+    return GitHubClient(settings.github_token, max_wait=5)
 
 
 def _follow_up(workspace_id: str, repo: str) -> None:

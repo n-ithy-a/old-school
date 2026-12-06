@@ -173,7 +173,7 @@ Echo can follow one GitHub repository's issues as evidence. Each issue (open or 
 
 4. For live updates, add a webhook in the repository settings: Payload URL `http://<PUBLIC_HOST>:8000/webhooks/github`, content type `application/json`, the same secret as `GITHUB_WEBHOOK_SECRET`, and the events **Issues** and **Issue comments**. Unsigned or wrongly signed deliveries get 401; repeated deliveries (same `X-GitHub-Delivery`) are ignored.
 
-The `/sources` page shows a GitHub card with the repository, connection status, last sync and issue count; admins can press **Sync now**. Issues in a private repository are restricted to the `github:<owner/name>` group unless they update an existing folder-imported ticket, which keeps its ACL.
+The `/sources` page shows a GitHub card with the repository, connection status, last sync and issue count; admins can press **Sync now**. Issues in a private repository are restricted to the `github:<owner/name>` group unless they update an existing folder-imported ticket, which keeps its ACL. To see those issues, add `github:<owner/name>` to the groups of the reviewer token in `ECHO_REVIEW_TOKENS`. The first sync links folder-imported tickets (URL, labels, state) without re-extracting them; a ticket edited on GitHub is re-extracted and from then on keeps its GitHub text when the folder is re-imported.
 
 ## Enable optional GitHub delivery
 

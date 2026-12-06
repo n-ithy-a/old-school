@@ -6,6 +6,8 @@ Issues created by infra/seed_github.py start with a metadata header such as
 and timelines use the original history rather than the seeding time.
 """
 
+import hashlib
+import json
 import re
 import time
 from collections.abc import Callable, Iterator
@@ -52,13 +54,14 @@ class GitHubError(Exception):
 class GitHubClient:
     """Small authenticated GitHub REST client. The token is only ever sent in the Authorization header."""
 
-    def __init__(self, token: str | None, http: httpx.Client | None = None, pause: float = 0.0):
+    def __init__(self, token: str | None, http: httpx.Client | None = None, pause: float = 0.0,
+                 max_wait: float = 120.0):
         self.http = http or httpx.Client(base_url=API, timeout=30)
         self.headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
                         "User-Agent": "echo-org-memory"}
         if token:
             self.headers["Authorization"] = f"Bearer {token}"
-        self.pause = pause
+        self.pause, self.max_wait = pause, max_wait
 
     def request(self, method: str, path: str, **kwargs) -> httpx.Response:
         for attempt in range(5):
@@ -70,7 +73,9 @@ class GitHubClient:
                 wait = response.headers.get("retry-after")
                 reset = response.headers.get("x-ratelimit-reset")
                 delay = float(wait) if wait else max(1.0, float(reset) - time.time()) if reset else 2.0 ** attempt
-                time.sleep(min(delay, 120))
+                if delay > self.max_wait:
+                    return response  # too long to wait here: the caller reports the limit and retries later
+                time.sleep(delay)
                 continue
             if self.pause:
                 time.sleep(self.pause)
@@ -165,16 +170,23 @@ def issue_extra(repo: str, issue: dict) -> dict:
             "number": issue.get("number")}
 
 
+def github_hash(artifact: CanonicalArtifact) -> str:
+    """Fingerprint of the text GitHub holds for an issue (title, body, comments), independent of ACL and file path."""
+    parts = [artifact.title, *[(span.locator, span.speaker, span.text) for span in artifact.spans]]
+    return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()
+
+
 @dataclass
 class SyncResult:
     created: int = 0
+    linked: int = 0
     updated: int = 0
     unchanged: int = 0
     deleted: int = 0
     changed: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict:
-        return {"created": self.created, "updated": self.updated, "unchanged": self.unchanged,
+        return {"created": self.created, "linked": self.linked, "updated": self.updated, "unchanged": self.unchanged,
                 "deleted": self.deleted, "changed_artifacts": len(self.changed)}
 
 
@@ -206,7 +218,7 @@ class GitHubEvidence:
         return None
 
     def upsert(self, issue: dict, comments: list[dict], *, private: bool, embedder=None) -> tuple[str, str]:
-        """Returns (outcome, artifact_id) where outcome is created, updated or unchanged."""
+        """Returns (outcome, artifact_id) where outcome is created, linked, updated or unchanged."""
         key = issue_key(self.repo, issue)
         current = self._existing(key, issue.get("number"))
         source = self.source()
@@ -217,6 +229,22 @@ class GitHubEvidence:
             artifact.acl = Acl.model_validate(current.metadata_json.get("acl") or {})
             artifact.manifest_id = current.metadata_json.get("manifest_id")
             artifact_id, source_id = current.id, current.source_id
+            fingerprint = github_hash(artifact)
+            previous = current.metadata_json or {}
+            if previous.get("github_hash") in (None, fingerprint):
+                # First sight of the issue (the seeded copy of this ticket) or no text change since: link it - URL,
+                # labels and state - and keep the folder text, its spans and every record derived from them.
+                linked = {**previous, **issue_extra(self.repo, issue), "github_hash": fingerprint}
+                if linked == previous:
+                    return "unchanged", artifact_id
+                current.metadata_json = linked
+                self.session.flush()
+                return ("linked" if "github_hash" not in previous else "unchanged"), artifact_id
+            # Edited on GitHub: GitHub now owns this ticket's text; a folder re-import no longer overwrites it.
+            extra = {**issue_extra(self.repo, issue), "github_hash": fingerprint, "github_edited": True}
+            stats = ImportStats()
+            self.evidence.write_one(artifact_id, source_id, artifact, embedder, stats, extra=extra)
+            return ("unchanged" if stats.unchanged else "updated"), artifact_id
         else:
             artifact = to_artifact(self.repo, issue, comments, private=private)
             source_id = source.id
@@ -267,7 +295,7 @@ def sync(session: Session, workspace_id: str, repo: str, client: GitHubClient, *
         comments = client.comments(repo, issue["number"]) if issue.get("comments") else []
         outcome, artifact_id = github.upsert(issue, comments, private=bool(info.get("private")), embedder=embedder)
         setattr(result, outcome, getattr(result, outcome) + 1)
-        if outcome != "unchanged":
+        if outcome in {"created", "updated"}:
             result.changed.append(artifact_id)
         latest = max(filter(None, [latest, issue.get("updated_at")]), default=latest)
     github.queue(result.changed)

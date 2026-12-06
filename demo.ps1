@@ -16,7 +16,7 @@ $exists = docker compose exec -T postgres psql -U echo -d postgres -tAc "select 
 if ("$exists".Trim() -ne "1") { Run "docker compose exec -T postgres psql -U echo -d postgres -c 'create database $db'" }
 
 Step "Starting backend, frontend and workers (MongoDB sync, GitHub)"
-Run "docker compose up -d --build backend frontend mongo-sync github-worker"
+Run "docker compose up -d --build backend frontend mongo-sync github-worker github-sync"
 for ($i = 0; $i -lt 60; $i++) {
   try { Invoke-RestMethod http://localhost:8000/health -TimeoutSec 3 | Out-Null; break } catch { Start-Sleep 2 }
 }

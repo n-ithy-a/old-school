@@ -7,7 +7,7 @@ DB="${ECHO_DB_NAME:-echo_final}"
 docker compose up -d --wait postgres mongo
 [ "$(docker compose exec -T postgres psql -U echo -d postgres -tAc "select 1 from pg_database where datname='$DB'")" = "1" ] || \
   docker compose exec -T postgres psql -U echo -d postgres -c "create database $DB"
-docker compose up -d --build backend frontend mongo-sync github-worker
+docker compose up -d --build backend frontend mongo-sync github-worker github-sync
 for i in $(seq 60); do curl -fs http://localhost:8000/health >/dev/null && break || sleep 2; done
 docker compose exec -T backend alembic upgrade head
 WS=$(docker compose exec -T backend python -m app.ingest ensure-workspace Northwind | sed 's/.*"workspace_id": "\([^"]*\)".*/\1/')

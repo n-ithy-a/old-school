@@ -20,7 +20,7 @@ from app.api import github_webhook
 from app.api.extraction import Viewer, viewer
 from app.config import Settings, get_settings
 from app.connectors.base import Acl, CanonicalArtifact, CanonicalSpan
-from app.connectors.github_issues import GitHubClient, GitHubEvidence, header, split_header, sync, to_artifact
+from app.connectors.github_issues import GitHubClient, GitHubError, GitHubEvidence, header, split_header, sync, to_artifact
 from app.db.evidence import Artifact, Span
 from app.db.graph import Node, NodeSource
 from app.db.models import Base, Workspace
@@ -223,7 +223,9 @@ def test_dedupes_folder_import_in_place_keeping_path_and_acl(sessions):
     github = seeded()
     with sessions.begin() as session:
         result = sync(session, "nw", REPO, github.client())
-    assert (result["created"], result["updated"]) == (1, 1)  # ETA-104 is new; PLAT-101 updated in place
+    # ETA-104 is new; PLAT-101 is the seeded copy of the folder ticket: linked, not re-spanned or re-extracted.
+    assert (result["created"], result["linked"], result["updated"]) == (1, 1, 0)
+    assert result["changed_artifacts"] == 1
     with sessions() as session:
         rows = list(session.scalars(select(Artifact)))
         assert len(rows) == 2 and original in {row.id for row in rows}
@@ -232,10 +234,31 @@ def test_dedupes_folder_import_in_place_keeping_path_and_acl(sessions):
         assert plat.metadata_json["acl"]["visibility"] == "internal"
         assert plat.metadata_json["labels"] == ["platform", "event-bus"]
         assert plat.metadata_json["url"] == f"https://github.com/{REPO}/issues/1"
+        assert not plat.metadata_json.get("github_edited")
+        spans = {row.locator: row for row in session.scalars(select(Span).where(Span.artifact_id == original))}
+        assert set(spans) == {"record:PLAT-101"}  # folder text and span IDs kept, so derived records stay valid
+
+    with sessions.begin() as session:  # a second sync with no GitHub change does nothing
+        again = sync(session, "nw", REPO, github.client(), full=True)
+    assert (again["linked"], again["updated"], again["changed_artifacts"]) == (0, 0, 0)
+
+    github.edit(1, body=github.issues[1]["body"] + " Update: partitions now keyed by region too.")
+    with sessions.begin() as session:
+        edited = sync(session, "nw", REPO, github.client())
+    assert (edited["updated"], edited["changed_artifacts"]) == (1, 1)
+    with sessions() as session:
+        plat = session.get(Artifact, ("nw", original))
+        assert plat.metadata_json["github_edited"] and plat.metadata_json["acl"]["visibility"] == "internal"
         spans = {row.locator: row for row in session.scalars(select(Span).where(Span.artifact_id == original))}
         assert set(spans) == {"title", "body", "comments[0]"}
-        assert spans["body"].text == BODY and spans["body"].file == "tickets/github_issues.json"
+        assert spans["body"].text.endswith("keyed by region too.") and spans["body"].file == "tickets/github_issues.json"
         assert spans["body"].speaker == "dano" and spans["body"].ts.year == 2025
+
+    with sessions.begin() as session:  # re-importing the folder keeps GitHub's edited text (no ping-pong)
+        folder_ticket(session)
+    with sessions() as session:
+        body = session.scalar(select(Span).where(Span.artifact_id == original, Span.locator == "body"))
+        assert body is not None and body.text.endswith("keyed by region too.")
 
 
 def test_acl_follows_repository_visibility(sessions):
@@ -382,3 +405,46 @@ def test_sync_now_requires_admin(webhook):
     app.dependency_overrides[viewer] = lambda: Viewer(workspace_id="nw", admin=False)
     assert api.post("/github/sync").status_code == 403
     assert api.get("/github/status").json()["can_sync"] is False
+
+
+def test_rate_limit_longer_than_max_wait_is_not_waited_out(monkeypatch):
+    waits = []
+    monkeypatch.setattr("app.connectors.github_issues.time.sleep", waits.append)
+    client = GitHubClient(TOKEN, httpx.Client(base_url="https://api.github.com", transport=httpx.MockTransport(
+        lambda request: httpx.Response(429, headers={"retry-after": "60"}, json={"message": "rate limited"}))),
+        max_wait=5)
+    with pytest.raises(GitHubError):
+        client.json("/repos/x/y")
+    assert waits == []  # a webhook answers at once instead of blocking for a minute
+
+
+def test_webhook_acl_follows_the_repository_private_flag(webhook, sessions):
+    api, github, _ = webhook  # the fixture repo synced as private
+    github.edit(2, body=github.issues[2]["body"] + " Made public.")
+    payload = {**event(github, 2), "repository": {"id": 1, "full_name": REPO, "private": False}}
+    assert api.post("/webhooks/github", **signed(payload, delivery="d-public")).json()["status"] == "updated"
+    with sessions() as session:
+        row = next(row for row in session.scalars(select(Artifact)) if row.metadata_json.get("number") == 2)
+        assert row.metadata_json["acl"]["visibility"] == "internal"
+
+
+def test_follow_up_repairs_only_invalidated_artifacts(sessions, monkeypatch):
+    from app.db.graph import ExtractionRun
+    from app.jobs.github_sync import process_pending
+
+    github = seeded()
+    with sessions.begin() as session:
+        sync(session, "nw", REPO, github.client())
+        ids = sorted(session.scalars(select(Artifact.id)))
+        done, invalidated = ids[0], ids[1]  # every other artifact was never extracted
+        for index, (artifact_id, applied) in enumerate(((done, True), (invalidated, False))):
+            session.add(ExtractionRun(workspace_id="nw", id=f"run-{index}", artifact_id=artifact_id,
+                                      cache_key=f"k{index}", output={}, applied=applied))
+        source = GitHubEvidence(session, "nw", REPO).source()
+        source.config = {**source.config, "pending": []}  # the synced issues were already followed up
+    calls = []
+    monkeypatch.setattr("app.extract.extractor.run_workspace",
+                        lambda factory, ws, client, embedder, selectors: calls.append(selectors) or {})
+    monkeypatch.setattr("app.engines.premise_monitor.monitor", lambda *args, **kwargs: None)
+    result = process_pending(sessions, "nw", REPO, client=None)
+    assert calls == [[invalidated]] and result["queued"] == 1

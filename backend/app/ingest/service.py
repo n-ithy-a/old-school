@@ -107,6 +107,11 @@ class WorkspaceEvidence:
         content = artifact.model_dump_json() + (json.dumps(extra, sort_keys=True) if extra else "")
         digest = hashlib.sha256(content.encode()).hexdigest()
         current = self.session.get(Artifact, (self.workspace_id, artifact_id))
+        if extra is None and current is not None and (current.metadata_json or {}).get("github_edited"):
+            # Edited on GitHub after the folder import: GitHub's text wins, so re-importing the folder keeps it.
+            stats.artifacts += 1
+            stats.unchanged += 1
+            return
         existing = list(self.session.scalars(select(Span).where(
             Span.workspace_id == self.workspace_id, Span.artifact_id == artifact_id,
         ))) if current else []

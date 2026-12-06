@@ -41,10 +41,12 @@ def process_pending(session_factory, workspace_id: str, repo: str, client, embed
         source = _source(session, workspace_id, repo)
         pending = list((source.config or {}).get("pending", [])) if source else []
         existing = {row for row in session.scalars(select(Artifact.id).where(Artifact.workspace_id == workspace_id))}
-        applied = set(session.scalars(select(ExtractionRun.artifact_id).where(
-            ExtractionRun.workspace_id == workspace_id, ExtractionRun.applied.is_(True))))
-        # Records invalidated by a change mark other artifacts for re-extraction (repairs) too.
-        repairs = sorted(existing - applied)
+        runs = list(session.execute(select(ExtractionRun.artifact_id, ExtractionRun.applied).where(
+            ExtractionRun.workspace_id == workspace_id)))
+        applied = {artifact_id for artifact_id, done in runs if done}
+        # Invalidation marks the runs of other artifacts that shared a changed record as not applied: re-extract those
+        # (repairs). Artifacts that were never extracted have no run at all and are left to the full extraction job.
+        repairs = sorted({artifact_id for artifact_id, _ in runs} - applied)
     pending = [key for key in pending if key in existing]
     targets = list(dict.fromkeys(pending + repairs))
     result = {"queued": len(targets), "extraction": None, "monitored": 0, "paused": None}

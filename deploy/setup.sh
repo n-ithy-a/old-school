@@ -51,12 +51,12 @@ workspace_count=$("${compose[@]}" exec -T postgres sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT count(*) FROM workspaces"' 2>/dev/null || true)
 if [[ "${workspace_count//[[:space:]]/}" == "0" ]]; then
   echo "Restoring the demo database snapshot into the empty database..."
-  "${compose[@]}" stop backend frontend mongo-sync github-worker >/dev/null
+  "${compose[@]}" stop backend frontend mongo-sync github-worker github-sync >/dev/null
   "${compose[@]}" exec -T postgres sh -c \
     'dropdb -U "$POSTGRES_USER" --if-exists --force "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
   "${compose[@]}" exec -T postgres sh -c \
     'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1' < demo/snapshot.sql
-  "${compose[@]}" up -d backend frontend mongo-sync github-worker
+  "${compose[@]}" up -d backend frontend mongo-sync github-worker github-sync
   wait_for_backend
 else
   echo "Demo workspace data already exists; leaving the database intact."
