@@ -1,0 +1,27 @@
+.sources { padding-bottom: 4rem; }
+.sources-heading { margin: 0 0 var(--s3); }
+.sources p, .source-counts { color: var(--muted); line-height: 1.6; }
+.sources section { margin-bottom: 2rem; }
+.source-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; }
+.source-row > :first-child { flex: 1 1 18rem; min-width: 0; }
+.sources label { display: grid; gap: .5rem; font-size: 13.5px; font-weight: 500; }
+.source-panel {
+  margin: var(--s2) 0; border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--surface); box-shadow: var(--shadow), var(--inner-highlight); padding: var(--s3);
+  overflow-wrap: anywhere;
+}
+.source-panel form, .source-panel details { margin-top: 1rem; }
+.source-panel form button { margin-top: .7rem; }
+.source-panel h2, .source-panel h3, .source-panel .source-row p { margin-top: 0; }
+.source-panel .source-row h3 { margin-bottom: .35rem; }
+.source-panel .source-row p { margin-bottom: 0; }
+.source-preview { border-top: 1px solid var(--border-strong); margin-top: 1rem; padding-top: 1rem; }
+.source-preview .source-row > :first-child { flex: none; }
+.sources .source-delete {
+  background: var(--red-bg); color: var(--red); border-color: var(--red-line); box-shadow: none;
+}
+.sources .source-delete:hover:not(:disabled) {
+  background: rgba(185, 28, 28, 0.45); border-color: var(--red); color: #fff;
+}
+.sources .source-opt-in { display: flex; align-items: center; gap: 10px; margin-top: .85rem; font-weight: 400; color: var(--muted); }
+.sources .source-opt-in input { min-height: 0; }

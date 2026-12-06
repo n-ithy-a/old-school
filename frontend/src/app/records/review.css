@@ -1,0 +1,84 @@
+.review {
+  padding-bottom: 64px;
+}
+.review a {
+  color: inherit;
+  text-decoration: none;
+}
+.review button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+.review label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  font-size: 14px;
+}
+.review-login {
+  max-width: 32rem;
+}
+.review form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.review-tabs, .review-list {
+  display: grid;
+  gap: var(--s2);
+  margin-block: 18px;
+}
+.review-tabs {
+  display: flex;
+  flex-wrap: wrap;
+}
+.review-list {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+}
+.review-card {
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), var(--inner-highlight);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.review-card h2, .review-card h3 {
+  margin: 0 0 12px;
+}
+.review-kind {
+  margin-top: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--accent-strong);
+  text-transform: uppercase;
+}
+.review dt {
+  margin: 12px 0 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.review dd {
+  margin-left: 0;
+}
+.review figure {
+  margin: 12px 0 0;
+}
+.review blockquote {
+  margin: 10px 0 4px;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  white-space: pre-wrap;
+}
+.review figcaption {
+  color: var(--muted);
+  font-size: 12px;
+}

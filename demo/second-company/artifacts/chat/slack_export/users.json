@@ -1,0 +1,5 @@
+[
+  {"id": "UB1", "name": "maya", "real_name": "Maya Okafor", "profile": {"real_name": "Maya Okafor", "email": "maya.okafor@brightwater.example", "title": "Head of Clinic Operations"}},
+  {"id": "UB2", "name": "leo", "real_name": "Leo Varga", "profile": {"real_name": "Leo Varga", "email": "leo.varga@brightwater.example", "title": "Finance Lead"}},
+  {"id": "UB3", "name": "ines", "real_name": "Ines Duarte", "profile": {"real_name": "Ines Duarte", "email": "ines.duarte@brightwater.example", "title": "Front Desk Supervisor"}}
+]

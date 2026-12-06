@@ -1,0 +1,127 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-echo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${ECHO_DB_NAME:-echo_final}
+    volumes:
+      - echo_prod_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1536m
+
+  mongo:
+    image: mongo:7
+    restart: always
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - echo_prod_mongo:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'try { rs.status() } catch (e) { if (e.codeName !== "NotYetInitialized") throw e; rs.initiate({_id:"rs0", members:[{_id:0, host:"mongo:27017"}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 1024m
+
+  backend:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.backend
+    restart: always
+    environment: &backend_env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-echo}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${ECHO_DB_NAME:-echo_final}
+      LLM_PROVIDER: groq
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL_MAIN: ${GROQ_MODEL_MAIN:-openai/gpt-oss-120b}
+      GROQ_MODEL_FAST: ${GROQ_MODEL_FAST:-openai/gpt-oss-20b}
+      GROQ_MAX_THROTTLE_WAIT: ${GROQ_MAX_THROTTLE_WAIT:-20}
+      LLM_CACHE_DIR: /cache/llm
+      ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
+      ECHO_REVIEW_ORIGIN: http://${PUBLIC_HOST:?Set PUBLIC_HOST in .env}:3000
+      ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
+    volumes:
+      - ./backend/.cache:/cache
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 2048m
+
+  mongo-sync:
+    image: old-school-backend
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.backend
+    restart: always
+    environment:
+      <<: *backend_env
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["python", "-m", "app.jobs.mongo_sources"]
+    depends_on:
+      backend:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+    mem_limit: 768m
+
+  github-worker:
+    image: old-school-backend
+    restart: always
+    environment:
+      <<: *backend_env
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["sh", "-c", "if [ -n \"$$GITHUB_TOKEN\" ] && [ \"$$GITHUB_ANALOGY_REPOS\" != \"{}\" ] && [ -n \"$$GITHUB_ANALOGY_REPOS\" ]; then exec python -m app.jobs.github_analogy; else echo 'GitHub worker idle: configure repository delivery'; exec sleep infinity; fi"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 768m
+
+  frontend:
+    build:
+      context: .
+      dockerfile: infra/Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://${PUBLIC_HOST:?Set PUBLIC_HOST in .env}:8000
+    restart: always
+    environment:
+      NEXT_PUBLIC_API_URL: http://${PUBLIC_HOST:?Set PUBLIC_HOST in .env}:8000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    depends_on:
+      backend:
+        condition: service_healthy
+    mem_limit: 768m
+
+volumes:
+  echo_prod_postgres:
+  echo_prod_mongo:

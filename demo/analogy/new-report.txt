@@ -1,0 +1,1 @@
+The shipping service restarted immediately after increasing an item's quantity. Later the dispatcher sent the same stock message again, and the quantity increased a second time. How should we check whether an earlier fix applies?

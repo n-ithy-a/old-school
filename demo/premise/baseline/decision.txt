@@ -1,0 +1,7 @@
+Decision: Avery Chen approved the Nimbus vendor rollout. Approval depends on the Nimbus operating budget remaining below $0.06 per job.
+
+Load-bearing assumption 1, vendor price: Nimbus will keep its vendor price at $0.05 per job throughout the rollout.
+
+Load-bearing assumption 2, rollout budget: The Nimbus operating budget will remain below $0.06 per job. This budget assumption depends on the separate vendor-price assumption that Nimbus will keep charging $0.05 per job.
+
+Review trigger: If Nimbus changes its per-job vendor price, revisit the rollout approval before committing work.

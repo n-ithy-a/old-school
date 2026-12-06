@@ -1,0 +1,65 @@
+.analogies {
+  max-width: 1120px;
+  padding-bottom: 64px;
+}
+.analogies a {
+  color: inherit;
+  text-decoration: none;
+}
+.analogies h2 {
+  font-size: 18px;
+  font-weight: 650;
+  margin: 0;
+}
+.analogies-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), var(--inner-highlight);
+  padding: var(--s3);
+  margin-bottom: var(--s2);
+  overflow-wrap: anywhere;
+}
+.analogies-form {
+  display: grid;
+  gap: 14px;
+}
+.analogies button[aria-pressed="true"] {
+  color: var(--accent-strong);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.analogies-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.analogies-row h2 {
+  margin-right: auto;
+}
+.analogies-votes {
+  margin-top: 16px;
+}
+.analogies dt {
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--accent-strong);
+}
+.analogies dd {
+  margin: 5px 0 16px;
+  line-height: 1.55;
+}
+.analogies figure, .analogies blockquote {
+  margin: 10px 0 4px;
+}
+.analogies blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}
+.analogies figcaption, .analogies-muted {
+  color: var(--muted);
+  font-size: 13px;
+}

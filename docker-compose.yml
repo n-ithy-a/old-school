@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: echo
       POSTGRES_PASSWORD: echo
-      POSTGRES_DB: echo
+      POSTGRES_DB: ${ECHO_DB_NAME:-echo_final}
     ports:
       - "5432:5432"
     volumes:
@@ -16,28 +16,92 @@ services:
       retries: 10
   mongo:
     image: mongo:7
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:${ECHO_MONGO_PORT:-27018}:27017"
     volumes:
       - echo_mongo:/data/db
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - 'try { rs.status() } catch (e) { if (e.codeName !== "NotYetInitialized") throw e; rs.initiate({_id:"rs0", members:[{_id:0, host:"mongo:27017"}]}) }; quit(db.hello().isWritablePrimary ? 0 : 1)'
+      interval: 5s
+      timeout: 5s
+      retries: 15
   backend:
+    image: old-school-backend
     build:
       context: .
       dockerfile: infra/Dockerfile.backend
     environment:
-      DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/echo
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/${ECHO_DB_NAME:-echo_final}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL_MAIN: ${GROQ_MODEL_MAIN:-openai/gpt-oss-120b}
+      GROQ_MODEL_FAST: ${GROQ_MODEL_FAST:-openai/gpt-oss-20b}
+      GROQ_MAX_THROTTLE_WAIT: ${GROQ_MAX_THROTTLE_WAIT:-20}
+      LLM_CACHE_DIR: /cache/llm
+      ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
+      ECHO_REVIEW_TOKENS: ${ECHO_REVIEW_TOKENS:-}
+      ECHO_REVIEW_ORIGIN: ${ECHO_REVIEW_ORIGIN:-http://${PUBLIC_HOST:-localhost}:3000}
+      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
+    volumes:
+      - ./backend/.cache:/cache
+      - ./dataset:/dataset:ro
     ports:
       - "8000:8000"
     depends_on:
       postgres:
         condition: service_healthy
+  mongo-sync:
+    # Follows every approved MongoDB source (approve one on /sources).
+    image: old-school-backend
+    environment: &worker_env
+      DATABASE_URL: postgresql+psycopg://echo:echo@postgres:5432/${ECHO_DB_NAME:-echo_final}
+      LLM_PROVIDER: ${LLM_PROVIDER:-groq}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_BASE_URL: ${GROQ_BASE_URL:-https://api.groq.com/openai/v1}
+      GROQ_MODEL_MAIN: ${GROQ_MODEL_MAIN:-openai/gpt-oss-120b}
+      GROQ_MODEL_FAST: ${GROQ_MODEL_FAST:-openai/gpt-oss-20b}
+      GROQ_MAX_THROTTLE_WAIT: ${GROQ_MAX_THROTTLE_WAIT:-20}
+      LLM_CACHE_DIR: /cache/llm
+      ECHO_MONGO_URIS: ${ECHO_MONGO_URIS:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_ANALOGY_REPOS: ${GITHUB_ANALOGY_REPOS:-}
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["python", "-m", "app.jobs.mongo_sources"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+      mongo:
+        condition: service_healthy
+  github-worker:
+    # Posts verified past fixes on new GitHub issues. Idles until GITHUB_TOKEN and GITHUB_ANALOGY_REPOS are set.
+    image: old-school-backend
+    environment: *worker_env
+    volumes:
+      - ./backend/.cache:/cache
+    command: ["sh", "-c", "if [ -n \"$$GITHUB_TOKEN\" ] && [ \"$$GITHUB_ANALOGY_REPOS\" != \"{}\" ] && [ -n \"$$GITHUB_ANALOGY_REPOS\" ]; then exec python -m app.jobs.github_analogy; else echo 'GitHub worker idle: set GITHUB_TOKEN and GITHUB_ANALOGY_REPOS in .env'; exec sleep infinity; fi"]
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
   frontend:
     build:
       context: .
       dockerfile: infra/Dockerfile.frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://${PUBLIC_HOST:-localhost}:8000}
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://${PUBLIC_HOST:-localhost}:8000}
     ports:
       - "3000:3000"
     depends_on:

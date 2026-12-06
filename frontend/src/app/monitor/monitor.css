@@ -1,0 +1,70 @@
+.monitor {
+  max-width: 1120px;
+  padding-bottom: 64px;
+}
+.monitor a {
+  color: inherit;
+  text-decoration: none;
+}
+.monitor h2 {
+  margin: 24px 0 12px;
+  font-size: 19px;
+  font-weight: 650;
+}
+.monitor h3 {
+  margin: 0 0 10px;
+}
+.monitor-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), var(--inner-highlight);
+  margin-bottom: var(--s2);
+  padding: var(--s3);
+  overflow-wrap: anywhere;
+}
+.monitor-form {
+  display: grid;
+  gap: 12px;
+  max-width: 440px;
+}
+.monitor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 10px;
+}
+.monitor-controls > span:first-child, .monitor-controls > h2:first-child {
+  margin-right: auto;
+}
+.monitor-path {
+  color: var(--accent-strong);
+}
+.monitor-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.monitor-list li {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-block: 12px;
+}
+.monitor-list li:last-child {
+  border-bottom: 0;
+}
+.monitor figcaption, .monitor-quiet {
+  color: var(--muted);
+  font-size: 13px;
+}
+.monitor figure, .monitor blockquote {
+  margin: 10px 0 4px;
+}
+.monitor blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+}

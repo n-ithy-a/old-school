@@ -7,4 +7,23 @@ node_modules/
 .next/
 *.tsbuildinfo
 backend/.deps/
+dataset/enterprise_rag_phase2/
 
+# Local editor settings and generated test/LLM cache data
+.vscode/
+backend/.cache/
+.pytest-temp*/
+backend/.pytest-temp*/
+
+# Local benchmark labels and generated evaluation artifacts
+dataset/answer_key/
+dataset/eval/questions.json
+dataset/eval/targets-*.json
+dataset/eval/responses/
+
+
+/backend/eval/
+/eval/
+dataset/
+# Database snapshot contains dataset-derived evidence: keep local
+demo/snapshot.sql
